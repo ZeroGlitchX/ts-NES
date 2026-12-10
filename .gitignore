@@ -1,0 +1,8 @@
+.claude/
+logs/
+node_modules/
+dist/
+roms/
+ts-nes-app/
+docs/OPEN_BUS_SUMMARY.md
+docs/OPTIMIZATION_SUMMARY.md

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#171a1d">
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <title>ts-NES · Portable console</title>
+    <link rel="stylesheet" href="./nes.css">
+    <script type="module" src="./dist/src/nes-init.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="bar-inner">
+            <div class="brand"><span class="cart-icon" aria-hidden="true"></span>ts-NES</div>
+            <div class="header-actions">
+                <button type="button" id="show-controls" class="quiet"><span class="keys-icon" aria-hidden="true"></span>Controls</button>
+                <button type="button" id="btn-load-rom" class="primary"><span aria-hidden="true">＋</span> Load ROM</button>
+                <input type="file" id="rom-file" accept=".nes" hidden>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <div class="page-title">
+            <h1>Portable console</h1>
+            <span id="gamepadStatus" class="disconnected" role="status">Gamepad: Not connected</span>
+        </div>
+
+        <section id="gameContainer" class="stage" aria-label="Portable NES, player one">
+            <div class="handheld">
+                <div class="molding" aria-hidden="true"><i></i><b></b><i></i></div>
+                <div class="direction">
+                    <div class="dpad" role="group" aria-label="Directional pad">
+                        <button type="button" data-pad="up" aria-label="Up"></button>
+                        <button type="button" data-pad="left" aria-label="Left"></button>
+                        <span class="pivot" aria-hidden="true"></span>
+                        <button type="button" data-pad="right" aria-label="Right"></button>
+                        <button type="button" data-pad="down" aria-label="Down"></button>
+                    </div>
+                </div>
+                <div class="bezel">
+                    <div class="screen">
+                        <canvas id="nes-canvas" width="256" height="240" tabindex="-1" data-game-keys aria-label="Game screen, Escape releases keyboard controls"></canvas>
+                        <button type="button" id="overlay" data-default-rom="roms/Gauntlet.nes">
+                            <span class="screen-state">Standby</span>
+                            <span class="screen-prompt">Insert cartridge</span>
+                            <span class="sub-text">Choose a .nes file or drop it here</span>
+                        </button>
+                    </div>
+                    <div class="bezel-legend" aria-hidden="true"><span>RGB DISPLAY</span><span>256 × 240</span></div>
+                </div>
+                <div class="action-keys" role="group" aria-label="Action buttons">
+                    <button type="button" class="fire" data-pad="b" aria-label="B"><span>B</span></button>
+                    <button type="button" class="fire" data-pad="a" aria-label="A"><span>A</span></button>
+                </div>
+                <div class="case-brand" aria-hidden="true">ts-NES<span class="speed-stripes"></span></div>
+                <div class="system-keys">
+                    <button type="button" data-pad="select"><i aria-hidden="true"></i>Select</button>
+                    <button type="button" data-pad="start"><i aria-hidden="true"></i>Start</button>
+                </div>
+                <div class="speaker" aria-hidden="true"></div>
+            </div>
+        </section>
+
+        <div class="desk">
+            <section class="panel" aria-labelledby="session-title">
+                <div class="panel-title"><h2 id="session-title">Session</h2><button type="button" class="text-control" id="btn-reset" data-needs-rom disabled title="Power cycle the console"><span aria-hidden="true">↻</span> Reset</button></div>
+                <div class="session-row">
+                    <label class="select-wrap"><span class="sr-only">Save slot</span><select id="save-slot"><option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option></select></label>
+                    <button type="button" id="btn-save" data-needs-rom disabled>Save state</button>
+                    <button type="button" id="btn-load" data-needs-rom disabled>Load state</button>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="mixer-title">
+                <div class="panel-title"><h2 id="mixer-title">Audio mixer</h2><label class="volume"><span>Volume</span><input type="range" id="volume" min="0" max="100" value="50"></label></div>
+                <div class="mixer-row" role="group" aria-label="Solo audio channels">
+                    <span class="solo-label">Solo</span>
+                    <button type="button" class="audio-toggle" data-channel="square1" aria-pressed="false" title="Pulse 1">SQ1</button>
+                    <button type="button" class="audio-toggle" data-channel="square2" aria-pressed="false" title="Pulse 2">SQ2</button>
+                    <button type="button" class="audio-toggle" data-channel="triangle" aria-pressed="false" title="Triangle">TRI</button>
+                    <button type="button" class="audio-toggle" data-channel="noise" aria-pressed="false" title="Noise">NOI</button>
+                    <button type="button" class="audio-toggle" data-channel="dmc" aria-pressed="false" title="DMC">DMC</button>
+                    <button type="button" class="audio-toggle" data-channel="expansion" aria-pressed="false" title="Expansion">EXP</button>
+                    <button type="button" id="audio-mix" title="Clear solos">Mix</button>
+                </div>
+            </section>
+        </div>
+        <details class="activity"><summary>Activity log <span id="latest-status" role="status">Waiting for cartridge.</span></summary><div id="status" role="log"><div>Waiting for cartridge.</div></div></details>
+    </main>
+
+    <dialog id="control-guide" aria-labelledby="guide-title">
+        <div class="guide-title"><h2 id="guide-title">Controls</h2><form method="dialog"><button aria-label="Close controls" autofocus>×</button></form></div>
+        <p>Click the game screen to use the keyboard. Press <kbd>Esc</kbd> to return to page controls.</p>
+        <table><thead><tr><th>Action</th><th>Player 1</th><th>Player 2</th></tr></thead>
+        <tbody>
+            <tr><th>Move</th><td>Arrow keys</td><td>I / J / K / L</td></tr>
+            <tr><th>A</th><td>A or Q</td><td>U</td></tr>
+            <tr><th>B</th><td>S or O</td><td>H</td></tr>
+            <tr><th>Select</th><td>Tab</td><td>N</td></tr>
+            <tr><th>Start</th><td>Enter</td><td>M</td></tr>
+        </tbody></table>
+        <p>Hold <kbd>F</kbd> to fast-forward. <kbd>F5</kbd> quick-saves and <kbd>F8</kbd> quick-loads. Press a button on a connected gamepad to activate it.</p>
+    </dialog>
+</body>
+</html>

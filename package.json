@@ -1,0 +1,20 @@
+{
+  "name": "ts-nes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:modules && node dist/scripts/build-app.js",
+    "build:play": "npm run typecheck && esbuild scripts/build-app.ts --platform=node --format=esm --outfile=node_modules/.cache/ts-nes/build-app.mjs && node node_modules/.cache/ts-nes/build-app.mjs --play",
+    "build:modules": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bench": "npm run build:modules && node dist/scripts/benchmark.js",
+    "test": "npm run build && node dist/scripts/build-app.js --play && node --test dist/tests/*.test.js"
+  },
+  "devDependencies": {
+    "@fontsource/press-start-2p": "5.3.0",
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

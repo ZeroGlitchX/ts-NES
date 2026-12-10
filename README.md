@@ -1,0 +1,212 @@
+## ts-NES - TypeScript NES Emulator
+
+A modernized Nintendo Entertainment System (NES) emulator written in strict TypeScript. This project focuses on **accuracy, maintainability, and clean architecture**, with particular emphasis on correct mapper behavior and long-term extensibility.
+
+## Features
+
+* ✅ **Static browser build** - TypeScript compiles to ES2022 modules with no runtime dependencies
+* ✅ **ES6 Modules** - Clean, maintainable codebase with proper imports/exports
+* ✅ **Modern Audio** - AudioWorklet-based sound system
+* ✅ **Expansion Audio Bus** - Expansion sources are mixed into APU output (Sunsoft 5B synthesis active; MMC5 register path wired)
+* ✅ **Mapper-Agnostic Core** - CPU/PPU interact through mapper hook surfaces and capability flags, not per-mapper branching in CPU/PPU logic
+* ✅ **Accurate Mapper Emulation** - Implemented set includes MMC1/MMC2/MMC3/MMC4/MMC5, VRC2/4 variants, FME-7, and more
+* ✅ **CHR Latch Accuracy** - Hardware‑accurate MMC2/MMC4 latch triggering using real pattern fetch addresses (fine‑Y + both bitplanes)
+* ✅ **Stable IRQ Timing** - MMC3 IRQs driven by true A12 rising‑edge detection
+* ✅ **Multiple ROM Loading Options** - Load ROM button, drag & drop, or click overlay
+* ✅ **Save States (Strict v3)** - In-memory quick save/load plus persistent slot saves
+* ✅ **Gamepad Support** - Native browser Gamepad API integration
+* ✅ **Debug Snapshots** - F9 dumps mapper/PPU state at configurable scanline
+
+## Quick Start
+
+Download the standalone HTML, open it in your browser, and choose a local `.nes` file. [Download ts-NES](https://github.com/ZeroGlitchX/ts-NES/releases/latest/download/ts-NES.html)
+
+To build from source with Node.js 22, run these commands from the project root.
+
+```bash
+npm ci
+npm run build
+```
+
+Open `dist/app/index.html` directly in a browser, or copy that one file to a static host. It includes the minified emulator, audio worklet, CSS, pixel font, standby artwork, and icon. Click the overlay or **Load ROM** to select a local `.nes` file, or drop one on the console. For hosted audio, serve the app over HTTPS or localhost.
+
+For the 8-Bit Age Play page, run `npm run build:play` from the emulator project. This builds `ts-nes-app/nes.min.js` directly from the TypeScript sources with the audio worklet embedded. Upload that one file to `public/ts-nes-app/nes.min.js` in 8-Bit Age. To write directly into a local checkout, pass the filename, for example `npm run build:play -- /var/www/html/8bitage/public/ts-nes-app/nes.min.js`. The Play router imports `mountConsole()` after rendering the controls and calls its returned cleanup function on navigation.
+
+For development, run `npm run watch` to recompile the TypeScript modules on save and `python3 -m http.server 8080` in another terminal. Open [nes.htm](http://localhost:8080/nes.htm). The development overlay loads `roms/Gauntlet.nes` if you supply that file. Run `npm run build` again to refresh the single-file app.
+
+The public TypeScript entry point is `src/index.ts`. JavaScript consumers can import the compiled API from `dist/src/index.js` after building.
+
+`npm run typecheck` checks the full port. `npm test` builds it and runs the Node regression suite, including a reference trace for all 256 opcodes, mapper boot and restore checks, and version 3 slot compatibility. The tests generate their own cartridges. To measure ROM parsing and headless frame execution on your machine, run `npm run bench -- "path/to/game.nes"` with the same ROM on each build.
+
+The build uses whole-program compilation so the CPU flags, register names, bus addresses and addressing modes inline as constants. Class fields use assignment semantics to preserve the original hardware initialization order.
+
+## Controls
+
+| Action       | Keyboard           | XBox Gamepad    | PS5 Gamepad |
+| ------------ | ------------------ | --------------- | ----------- |
+| D-Pad        | Arrow Keys         | D‑Pad           | D-Pad       |
+| Button A     | A or Q             | A               | X           |
+| Button B     | S or O             | B               | Circle      |
+| Start        | Enter              | Start           | Options     |
+| Select       | Tab                | Back            | Create      |
+| Fast Forward | F (hold)           | —               | —           |
+
+The handheld’s D-pad, A/B, Start, and Select buttons control player one with touch or mouse. The game screen takes keyboard focus after a cartridge loads. Press Escape to return to the page controls. Gamepad support is automatic via the Gamepad API.
+
+## Project Structure
+
+```
+├── nes.htm                     # Main HTML interface
+├── nes.css                     # Portable console shell and controls
+├── dist/app/index.html         # Self-contained browser release
+├── dist/src/                   # Compiled modules, declarations and source maps
+├── debug/
+│   ├── debug.ts                # Debug snapshot module (F9)
+│   └── ...
+└── src/
+    ├── index.ts                # Module exports entry point
+    ├── nes.ts                  # Emulator orchestrator
+    ├── types.ts                # Hardware and host interfaces
+    ├── audio-worklet.ts        # Audio rendering thread
+    ├── nes-init.ts             # Standalone page startup
+    ├── nes-console.ts          # Canvas, audio, input, and embeddable console
+    ├── nes-save-states.ts      # Save state system
+    ├── cpu.ts                  # 6502 CPU emulation
+    ├── ppu.ts                  # Picture Processing Unit (renderer)
+    ├── apu.ts                  # Audio Processing Unit (APU)
+    ├── rom.ts                  # iNES ROM parser
+    ├── controller.ts           # Input handling
+    ├── compatibility.ts        # ROM compatibility database
+    ├── palette-table.ts        # NES color palettes
+    ├── utils.ts                # Shared utilities
+    └── mappers/
+        ├── mapper-base.ts      # Base class (capability interface)
+        ├── mapper000.ts        # NROM
+        ├── mapper001.ts        # MMC1
+        ├── mapper002.ts        # UNROM
+        ├── mapper003.ts        # CNROM
+        ├── mapper004.ts        # MMC3
+        ├── mapper005.ts        # MMC5
+        ├── mapper006.ts        # MMC6 (Mapper 4, submapper 1)
+        ├── mapper007.ts        # AxROM
+        ├── mapper009.ts        # MMC2
+        ├── mapper010.ts        # MMC4
+        ├── mapper011.ts        # Color Dreams
+        ├── mapper021.ts        # VRC2 / VRC4
+        ├── mapper025.ts        # VRC2 / VRC4
+        ├── mapper034.ts        # BNROM / NINA-001
+        ├── mapper047.ts        # NES-QJ
+        ├── mapper066.ts        # GxROM
+        ├── mapper069.ts        # Sunsoft FME-7 / 5B
+        ├── mapper079.ts        # NINA-03 / NINA-06
+        ├── ...
+        └── mapper-factory.ts   # Mapper instantiation factory
+```
+
+## Supported Mappers
+
+| Mapper | Status | Notes |
+| ------ | :----: | ----- |
+| NROM (0) | ✅ | Baseline discrete mapper |
+| MMC1 (1) | ✅ | Shift-register control + PRG/CHR banking |
+| UxROM (2) | ✅ | PRG banking |
+| CNROM (3) | ✅ | CHR banking |
+| MMC3 (4) | ✅ | A12-driven IRQs |
+| MMC6 (4, submapper 1) | ✅ | MMC3-derived with MMC6 WRAM behavior |
+| MMC5 (5) | ✅ | ExRAM + split-screen + extended banking |
+| AxROM (7) | ✅ | PRG banking + one-screen mirroring |
+| MMC2 (9) | ✅ | CHR latch timing (e.g. Punch-Out!!) |
+| MMC4 (10) | ✅ | MMC2-style dual latch behavior |
+| Color Dreams (11, 144) | ✅ | Shared banking with the *Death Race* bit-0 bus conflict on mapper 144 |
+| VRC2 / VRC4 (21) | ✅ | Variant address-line handling |
+| VRC2 / VRC4 (25) | ✅ | Variant address-line handling + IRQ |
+| Mapper 34 (BNROM + NINA-001/002) | ✅ | NES 2.0 submapper-aware merged implementation |
+| NES-QJ (47) | ✅ | MMC3-derived extension |
+| GxROM (66) | ✅ | PRG/CHR banking |
+| Sunsoft FME-7 / 5B (69) | ✅ | PRG/CHR banking + IRQ + expansion audio |
+| NINA-03 / NINA-06 (79) | ✅ | PRG/CHR banking |
+
+Notes:
+- Mapper 206 (`DxROM`) is identified by `ROM` metadata, but is **not** currently implemented in the mapper factory.
+- MMC6 is implemented via mapper 4 + submapper 1 (not standalone mapper ID 6 in factory dispatch).
+
+## Design Philosophy
+
+This emulator keeps CPU and PPU behavior mapper-agnostic. Mapper-specific behavior is isolated in mapper modules.
+
+Core rules:
+
+* Each mapper is a modular hardware-like component in its own file.
+* Timing-sensitive paths use explicit capability flags (`hasVramAddressHook`, `hasScanlineIrq`, etc.).
+* CPU/PPU call the standardized mapper hook surface (`ppuRead`, `ppuWrite`, `notifyVramAddressChange`, `processCpuClock`, etc.) without mapper-ID branching.
+
+This approach reduces cross-mapper regressions and makes incremental mapper additions straightforward.
+
+For deep technical details, see [the technical reference](docs/TECHNICAL.md).
+
+## Development Notes
+
+### Audio System
+
+The emulator uses an **AudioWorklet-based** audio system:
+
+- Runs on a dedicated audio thread for glitch-free playback
+- Audio samples are batched and sent to the worklet to minimize postMessage overhead
+- Expansion audio sources are mixed into the APU output path
+
+### Save States
+
+- **F5** - Quick save (in-memory)
+- **F8** - Quick load (in-memory)
+- **Shift + 1..9** - Save to slot 0..8
+- **1..9** - Load from slot 0..8
+- Persistent save files are strict **version 3** only (older versions are intentionally rejected)
+
+### Debugging
+
+The debug module (`debug/debug.ts`) provides Mesen-comparable state dumps:
+
+- **F9** - Request snapshot at scanline 241 (VBlank start)
+- Outputs PPU registers, nametables, palette, OAM, scroll state
+- MMC5 games include full mapper state + audio registers
+- Console access: `nesDebug.outputAll()` or `nesDebug.targetScanline = 100`
+
+See [docs/DEBUG_INTEGRATION.md](docs/DEBUG_INTEGRATION.md) for full documentation.
+
+## Credits
+
+This emulator is inspired by other JavaScript NES emulators, and is coded to behave like console reference emulators. The CPU, PPU, APU, and mappers are modular and designed to behave like NES hardware components.
+
+Contributed by **ZeroGlitchX** and an assortment of AI friends.
+
+AI Coding Assistance:
+- **[Claude Code](https://claude.com/)**
+- **[ChatGPT/Codex](https://chatgpt.com/)**
+- **[Gemini Pro 3](https://gemini.google.com/)**
+
+### Additional Credits
+
+Thanks to the creators of various reference emulators. Extremely valuable for the mapper conversions from C++ to JavaScript. Most notably:
+
+#### Primary Reference Emulators
+
+- **[Mesen](https://github.com/SourMesen/Mesen2)**
+- **[Higan](https://github.com/higan-emu/higan)**
+- **[JSNES](https://github.com/bfirsh/jsnes)**
+- **[WebNES](https://github.com/peteward44/WebNES)**
+
+And a special thanks to **[AccuracyCoin](https://github.com/100thCoin/AccuracyCoin/tree/main)**, which assisted greatly with game compatibility through accuracy testing and accuracy implementation.
+
+## Compatibility Notes
+
+If you want to make improvements, start with [the technical reference](docs/TECHNICAL.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## License
+
+This project is licensed under the MIT license.
+
+## Legal
+
+This emulator does not include any copyrighted ROM files. You must provide your own legally obtained ROM dumps to use with this emulator.
