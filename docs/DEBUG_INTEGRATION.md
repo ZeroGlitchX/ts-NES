@@ -1,4 +1,4 @@
-# ai-NES Debug Module Integration Guide
+# ts-NES Debug Module Integration Guide
 
 ## Overview
 
@@ -110,10 +110,10 @@ $5105 Nametable Mapping     = $44
 ## Comparing with Mesen
 
 1. Load the same ROM in both emulators
-2. Press F9 in AI-NES (waits for scanline 241 by default)
+2. Press F9 in ts-NES (waits for scanline 241 by default)
 3. Compare with Mesen's Debug views
 
-| AI-NES Debug | Mesen Location |
+| ts-NES Debug | Mesen Location |
 |--------------|----------------|
 | PPUCTRL/MASK | Debug → PPU Status |
 | Nametables | Debug → Nametable Viewer |

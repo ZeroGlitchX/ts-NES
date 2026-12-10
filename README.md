@@ -28,11 +28,14 @@ npm ci
 npm run build
 ```
 
-Open `dist/app/index.html` directly in a browser, or copy that one file to a static host. It includes the minified emulator, audio worklet, CSS, pixel font, standby artwork, and icon. Click the overlay or **Load ROM** to select a local `.nes` file, or drop one on the console. For hosted audio, serve the app over HTTPS or localhost.
+Each `npm run build` produces two self-contained files.
 
-For the 8-Bit Age Play page, run `npm run build:play` from the emulator project. This builds `ts-nes-app/nes.min.js` directly from the TypeScript sources with the audio worklet embedded. Upload that one file to `public/ts-nes-app/nes.min.js` in 8-Bit Age. To write directly into a local checkout, pass the filename, for example `npm run build:play -- /var/www/html/8bitage/public/ts-nes-app/nes.min.js`. The Play router imports `mountConsole()` after rendering the controls and calls its returned cleanup function on navigation.
+- **Handheld app.** Open `dist/app/index.html` directly in a browser or upload it to a static host. It includes the emulator, audio worklet, CSS, font, artwork, and icon. Click **Load ROM** or drop a local `.nes` file on the console. Hosted audio requires HTTPS or localhost.
+- **8-Bit Age Play page.** Copy `ts-nes-app/nes.min.js` from this build over `public/ts-nes-app/nes.min.js` in 8-Bit Age. This minified module includes the audio worklet. The Play page supplies the controls and calls the module’s `mountConsole()` export.
 
-For development, run `npm run watch` to recompile the TypeScript modules on save and `python3 -m http.server 8080` in another terminal. Open [nes.htm](http://localhost:8080/nes.htm). The development overlay loads `roms/Gauntlet.nes` if you supply that file. Run `npm run build` again to refresh the single-file app.
+To rebuild only the Play module, run `npm run build:play`. You can also pass a destination filename to update a local 8-Bit Age checkout directly, for example `npm run build:play -- /var/www/html/8bitage/public/ts-nes-app/nes.min.js`.
+
+For development, run `npm run watch` to recompile the TypeScript modules on save and `python3 -m http.server 8080` in another terminal. Open [nes.htm](http://localhost:8080/nes.htm). The development overlay loads `roms/Gauntlet.nes` if you supply that file. Run `npm run build` again to refresh both files.
 
 The public TypeScript entry point is `src/index.ts`. JavaScript consumers can import the compiled API from `dist/src/index.js` after building.
 
@@ -59,6 +62,7 @@ The handheld’s D-pad, A/B, Start, and Select buttons control player one with t
 ├── nes.htm                     # Main HTML interface
 ├── nes.css                     # Portable console shell and controls
 ├── dist/app/index.html         # Self-contained browser release
+├── ts-nes-app/nes.min.js       # Drop-in module for the 8-Bit Age Play page
 ├── dist/src/                   # Compiled modules, declarations and source maps
 ├── debug/
 │   ├── debug.ts                # Debug snapshot module (F9)
@@ -142,7 +146,7 @@ Core rules:
 
 This approach reduces cross-mapper regressions and makes incremental mapper additions straightforward.
 
-For deep technical details, see [the technical reference](docs/TECHNICAL.md).
+For register behavior and timing, see the [technical reference](docs/TECHNICAL.md). The implementation notes explain [open-bus behavior](docs/IMPLEMENTATION_NOTES.md#open-bus-and-partial-register-reads) and [performance decisions](docs/IMPLEMENTATION_NOTES.md#22-performance-decisions).
 
 ## Development Notes
 

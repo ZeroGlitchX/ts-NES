@@ -1,4 +1,4 @@
-# ai-NES Emulator Visual Filters Guide
+# ts-NES Emulator Visual Filters Guide
 
 This guide explains how to customize the visual appearance of the NES emulator by adjusting CSS filters, scanlines, and CRT effects.
 
@@ -430,6 +430,6 @@ canvas {
 ---
 
 **Last Updated:** January 2026
-**Emulator Version:** ai-NES v1.0
+**Emulator Version:** ts-NES v1.0
 **Palette Brightness:** 1.2x (20% boost)
 **Default Canvas Filter:** `contrast(1.1) brightness(1.05)`

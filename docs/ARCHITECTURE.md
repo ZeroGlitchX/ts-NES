@@ -1,6 +1,6 @@
-# ai-NES Architecture
+# ts-NES Architecture
 
-This document details the architectural decisions behind ai-NES, specifically focusing on the **Capability-Driven Mapper System**, the **CPU-Driven Timing Model**, and the **AudioWorklet Pipeline** as implemented in the current codebase.
+This document details the architectural decisions behind ts-NES, specifically focusing on the **Capability-Driven Mapper System**, the **CPU-Driven Timing Model**, and the **AudioWorklet Pipeline** as implemented in the current codebase.
 
 ## 1. Capability-Driven Mapper System
 
@@ -18,9 +18,9 @@ if (this.mapper.id === 9) {
 
 This approach is fragile. Adding a new mapper requires modifying the core PPU logic, risking regressions for every other game.
 
-### The ai-NES Approach
+### The ts-NES Approach
 
-ai-NES inverts this dependency. The PPU and CPU are **mapper-agnostic**. They do not know or care which mapper ID is loaded. Instead, they interact with mappers through a defined set of **Behavioral Capabilities** and **guarded hook calls**.
+ts-NES inverts this dependency. The PPU and CPU are **mapper-agnostic**. They do not know or care which mapper ID is loaded. Instead, they interact with mappers through a defined set of **Behavioral Capabilities** and **guarded hook calls**.
 
 ### How It Works
 
@@ -29,12 +29,12 @@ ai-NES inverts this dependency. The PPU and CPU are **mapper-agnostic**. They do
 3.  **Execution:** The PPU checks the *capability* or *method presence*, not the *ID*.
 
 ```javascript
-// AI-NES Approach in PPU — flag-gated hook
+// ts-NES Approach in PPU — flag-gated hook
 if (mapper.hasVramAddressHook) {
     mapper.notifyVramAddressChange(addr, mapperContext);
 }
 
-// AI-NES Approach in PPU — method-presence guard
+// ts-NES Approach in PPU — method-presence guard
 if (typeof mapper.readNametable === "function") {
     value = mapper.readNametable(addr, context, mapperContext);
 }
@@ -76,7 +76,7 @@ To support advanced mappers like MMC5, which monitor the PPU bus to detect "In-F
 
 ### The Per-Cycle Pipeline
 
-ai-NES uses the CPU as the timing anchor. Every CPU memory access goes through cycle boundaries that clock the PPU and mapper in lockstep:
+ts-NES uses the CPU as the timing anchor. Every CPU memory access goes through cycle boundaries that clock the PPU and mapper in lockstep:
 
 ```javascript
 // src/cpu.js — simplified

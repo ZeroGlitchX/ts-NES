@@ -1,12 +1,12 @@
 # Technical Implementation Notes
 
-This document outlines the core technical goals, architectural decisions, and major implementation milestones of the ts-NES emulator.
+These notes record the design decisions and game compatibility fixes behind ts-NES. For the current register map, timing, and component interfaces, see the [technical reference](TECHNICAL.md).
 
 ## 1. Project Goals & Philosophy
 
 The primary objective is to create a **hardware-accurate NES emulator** with the following principles:
 
-- **Pure JavaScript:** The entire emulator core (CPU, PPU, APU) is written in standard JavaScript. This ensures maximum portability and avoids reliance on compilers (e.g., Emscripten) or browser-specific technologies like WebAssembly.
+- **Browser portability.** The CPU, PPU, and APU are written in TypeScript and compile to JavaScript that runs directly in the browser.
 - **Reference Quality Code:** The codebase is designed to be modular, readable, and well-documented. The goal is for the source to serve as a learning tool and a clear reference for how the NES hardware functions, rather than being heavily optimized to the point of obscurity.
 - **Hardware Accuracy over Hacks:** The emulator avoids game-specific hacks. Compatibility is achieved by emulating the hardware's behavior and quirks as precisely as possible, so that games run correctly without special treatment.
 
@@ -14,12 +14,12 @@ The primary objective is to create a **hardware-accurate NES emulator** with the
 
 The emulator is built on a modular design that mirrors the physical components of the NES console.
 
-- **`nes.js` (The Motherboard):** Acts as the central hub, owning the CPU, PPU, and APU instances. It contains the main emulation loop (`frame()`) which drives the components and synchronizes their timing.
-- **`cpu.js` (The Processor):** A 6502 CPU core responsible for executing game logic. It is designed to be replaceable, provided the new core adheres to the established interface for memory access and interrupts.
-- **`ppu.js` (The Graphics Chip):** A Picture Processing Unit core that handles all aspects of rendering, including background and sprite processing, scrolling, and palette management.
+- **`nes.ts` (The Motherboard):** Acts as the central hub, owning the CPU, PPU, and APU instances. It contains the main emulation loop (`frame()`) which drives the components and synchronizes their timing.
+- **`cpu.ts` (The Processor):** A 6502 CPU core responsible for executing game logic. It is designed to be replaceable, provided the new core adheres to the established interface for memory access and interrupts.
+- **`ppu.ts` (The Graphics Chip):** A Picture Processing Unit core that handles all aspects of rendering, including background and sprite processing, scrolling, and palette management.
   - **Rendering:** Pixel rendering occurs at the start of the cycle *before* state updates to match hardware pipeline delay.
   - **Scrolling:** Full "Loopy" register implementation (v, t, x, w) for precise scrolling.
-- **`apu.js` (Audio):** Implements the NES APU, mixes expansion audio sources, and streams through `AudioWorklet` with a queued ring buffer (no ScriptProcessor fallback).
+- **`apu.ts` (Audio):** Implements the NES APU, mixes expansion audio sources, and streams through `AudioWorklet` with a queued ring buffer (no ScriptProcessor fallback).
 - **`mappers/` (Game Cartridges):** Game-specific hardware mappers are implemented as separate modules. This isolates the logic for complex mappers (like MMC1 or MMC3) and prevents a change in one from breaking another.
 
 ## 3. CPU Core & PPU Synchronization
@@ -63,7 +63,7 @@ The first major goal was to achieve high compatibility with NROM (Mapper 0) game
 ### Milestone 2: The Controller Read Quirk
 - **Symptom:** *Mario Bros.* would run but freeze on a grey screen, never loading its palette.
 - **Cause:** The game's input loop expected to read a `1` from the controller port (`$4016`) after reading the 8 button bits. The emulator was returning `0`, causing an infinite loop in the game's VBlank routine.
-- **Resolution:** The `controller.js` logic was corrected to return `1` on the 9th and subsequent reads, matching the hardware and fixing the hang.
+- **Resolution:** The `controller.ts` logic was corrected to return `1` on the 9th and subsequent reads, matching the hardware and fixing the hang.
 
 ### Milestone 3: RAM Initialization State
 - **Symptom:** Some early games still failed to boot correctly, even though the code seemed to be running.
@@ -74,7 +74,7 @@ The first major goal was to achieve high compatibility with NROM (Mapper 0) game
 - **Symptom:** *Donkey Kong* and *10-Yard Fight* had garbage tiles on the bottom half of the screen, but would "fix themselves" after a gameplay demo cycle.
 - **Investigation:** By comparing logs with Mesen and analyzing the game's behavior, we determined the PPU's internal VRAM address register (`v`) was being corrupted on the pre-render scanline (scanline 261).
 - **Cause:** The emulator was unconditionally copying the vertical scroll bits from the temporary register (`t`) to the main register (`v`) during the pre-render scanline. Hardware documentation and analysis of other emulators confirmed this copy should **only** occur if rendering is enabled. When a game disabled rendering to update VRAM, this unconditional copy would corrupt the VRAM address.
-- **Resolution:** The `copyVerticalBits()` call in `ppu.js` was made conditional on rendering being enabled. This was the final change that stabilized the entire suite of NROM games, from *Super Mario Bros.* to *Donkey Kong*, without regressions.
+- **Resolution:** The PPU now copies the vertical scroll bits on the pre-render scanline only while rendering is enabled. This was the final change that stabilized the entire suite of NROM games, from *Super Mario Bros.* to *Donkey Kong*, without regressions.
 
 ## 6. Mapper 1 (MMC1) Implementation Journey
 
@@ -142,7 +142,7 @@ Achieving compatibility with both *Alien 3* and *Astyanax* required a precise im
 
 - **The Issue:** *Alien 3* hung on a black screen because the IRQ counter wasn't decrementing on scanlines with no sprites. *Astyanax* had shaking graphics due to IRQ jitter.
 - **The Fix:**
-  1.  **Dummy Sprite Fetches:** Updated `ppu.js` to always perform 8 sprite pattern fetches per scanline, even if fewer sprites exist. Unused slots fetch tile `$FF`. This ensures the PPU address bus toggles A12 consistently on every scanline, driving the IRQ counter.
+  1.  **Dummy Sprite Fetches:** Updated `ppu.ts` to always perform 8 sprite pattern fetches per scanline, even if fewer sprites exist. Unused slots fetch tile `$FF`. This ensures the PPU address bus toggles A12 consistently on every scanline, driving the IRQ counter.
   2.  **A12 Filtering:** Restored the A12 rising edge filter to ignore toggles shorter than 12 cycles. This filters out noise while the dummy fetches provide the legitimate clock signals.
   3.  **Mapper Write Synchronization:** The CPU's per-cycle `_startCycle()` pipeline ensures PPU and mapper are always in sync at every bus access, so IRQ reloads and bank switches happen at the correct cycle relative to the PPU.
 
@@ -170,13 +170,13 @@ The implementation of Mapper 7 (AxROM) enables support for *Battletoads* and *Wi
 A dedicated `Mapper206` class extending `Mapper004` would override `cpuWrite` to ignore MMC3-specific registers (Mirroring, IRQ) that don't exist on DxROM. This was considered but not implemented.
 
 ### Strategy B: Compatibility Database (Active)
-The active approach uses `compatibility.js` to detect Gauntlet via CRC32 and force **4-Screen Mirroring**. Since DxROM is a subset of MMC3, `Mapper004` logic handles the banking correctly. The 4-Screen mirroring override prevents the game (or incorrect header) from misconfiguring the nametables, resolving the "walking through walls" glitch without needing a separate mapper class.
+The active approach uses `compatibility.ts` to detect Gauntlet via CRC32 and force **4-Screen Mirroring**. Since DxROM is a subset of MMC3, `Mapper004` logic handles the banking correctly. The 4-Screen mirroring override prevents the game (or incorrect header) from misconfiguring the nametables, resolving the "walking through walls" glitch without needing a separate mapper class.
 
 ## 12. Debugging & Snapshot Tooling
 
 Verification tools were added to make regression testing and accuracy comparisons repeatable.
 
-- **F9 Snapshot:** `debug/debug.js` outputs PPU state, mapper registers, CHR samples, and MMC5 audio registers (when Mapper 005 is active) for Mesen-style comparison.
+- **F9 Snapshot:** `debug/debug.ts` outputs PPU state, mapper registers, CHR samples, and MMC5 audio registers (when Mapper 005 is active) for Mesen-style comparison.
 - **Live Toggle Logs:** F3/F4/F10 enable bus, MMC5, and VRAM logging for timing-sensitive troubleshooting.
 
 ## 14. StarTropics (MMC6) Implementation
@@ -184,7 +184,7 @@ Verification tools were added to make regression testing and accuracy comparison
 *StarTropics* uses the MMC6 mapper, which is a variant of MMC3 (Mapper 4) with unique PRG-RAM protection.
 
 - **The Issue:** The game writes to `$A001` to configure MMC6-specific RAM settings (individual 512-byte block protection). Standard MMC3 interprets this as globally disabling WRAM, causing save failures.
-- **The Fix:** Implemented a dedicated `Mapper006` class that extends `Mapper004`. It overrides `cpuWrite` to intercept `$A001` and implements the correct MMC6 RAM protection logic (1KB internal RAM mirrored at `$7000-$7FFF`). `mapper-factory.js` detects *StarTropics* (and *Zoda's Revenge*) via CRC32 hashes in `MMC6_COMPAT_CRC32` and instantiates `Mapper006` when the ROM header claims Mapper 4 with legacy submapper 0. NES 2.0 headers with explicit submapper 1 also route to `Mapper006` directly.
+- **The Fix:** Implemented a dedicated `Mapper006` class that extends `Mapper004`. It overrides `cpuWrite` to intercept `$A001` and implements the correct MMC6 RAM protection logic (1KB internal RAM mirrored at `$7000-$7FFF`). `mapper-factory.ts` detects *StarTropics* (and *Zoda's Revenge*) via CRC32 hashes in `MMC6_COMPAT_CRC32` and instantiates `Mapper006` when the ROM header claims Mapper 4 with legacy submapper 0. NES 2.0 headers with explicit submapper 1 also route to `Mapper006` directly.
 
 ## 15. Mapper 9 (MMC2) Implementation
 
@@ -203,7 +203,7 @@ The implementation of Mapper 5 (MMC5) required significant architectural upgrade
   - A new `readNametable` hook was added for ExRAM support.
   - A new `onEndScanline` hook was added to drive the scanline-compare IRQ.
 - **Implementation:** `Mapper005` now implements PRG/CHR banking modes, ExRAM modes, fill mode, split-screen control, scanline IRQ + multiplier, and timer logic.
-- **Audio:** MMC5 audio is implemented as the `Mmc5Audio` class embedded in `mapper005.js`. Register state is tracked and the module is registered with the APU expansion path, but `getSample()` currently returns 0 (audio output is a stub).
+- **Audio:** MMC5 audio is implemented as the `Mmc5Audio` class embedded in `mapper005.ts`. Register state is tracked and the module is registered with the APU expansion path, but `getSample()` currently returns 0 (audio output is a stub).
 
 ## 17. Future Roadmap
 
@@ -213,10 +213,7 @@ The implementation of Mapper 5 (MMC5) required significant architectural upgrade
 
 ## 18. Zapper (Light Gun) Implementation
 
-Support for the NES Zapper peripheral was added to enable games like *Duck Hunt* and *Hogan's Alley*.
-
-- **Input Handling:** Mouse coordinates are mapped to NES screen coordinates (256x240) in `nes-init.js`, accounting for CSS scaling and letterboxing. Mouse events drive `nes.zapperMove(x, y)`, `nes.zapperFireDown()`, and `nes.zapperFireUp()`.
-- **Controller Port:** The Zapper is read via Controller 2 on port `$4017`. The CPU's `_readIORegister()` dispatches `$4017` reads to `controllers[2]`, which returns trigger and light-sense bits. The CPU's per-cycle timing model ensures PPU state is always in sync when the read occurs.
+The browser maps mouse movement on the canvas to NES screen coordinates (256 × 240) and records the trigger state. A game such as *Duck Hunt* also needs to read light-sense and trigger bits from port 2. The current `$4017` read handler returns standard controller data, so the mouse state alone cannot drive the game. [Mouse input](../src/nes-console.ts) · [Controller port reads](../src/controller.ts)
 
 ## 19. Mapper Library Expansion
 
@@ -241,10 +238,17 @@ Several mappers were added or fixed to support specific titles:
 
 Recent updates have focused on "deep" hardware quirks and edge cases required for high-accuracy tests and specific game behaviors.
 
+### Open bus and partial register reads
+
+A device can drive only some of the eight bits in a register read. The CPU and PPU keep separate latches so a read can combine fresh bits with the value still on the relevant bus.
+
+- **CPU memory and DMA.** `CPU.dataBus` holds the last byte read or written. A read with no device response retains that byte. Sprite DMA (OAM) and audio sample fetches (DMC) both read through `cpuRead()`, so the DMA source byte also reaches the latch. Save states preserve the CPU latch. The DMC queues four stall cycles per fetch. This leaves repeated reads caused by DMA conflicts as a known timing limitation. [CPU bus](../src/cpu.ts) · [OAM transfer](../src/ppu.ts) · [DMC fetch](../src/apu.ts)
+- **PPU register reads.** Writes refresh the PPU’s `ioBus` latch. Reads from write-only registers return its retained bits. A `$2002` status read drives bits 7–5 and takes bits 4–0 from the latch. For example, status bits `$A0` and retained low bits `$1B` give `$BB`. An OAM data read (`$2004`) drives all eight bits. A palette read through `$2007` takes its upper two bits from the latch. The PPU tracks the last refresh frame for each bit and clears undriven bits older than three frames when it updates the latch. [PPU register handling](../src/ppu.ts)
+- **APU and controller ports.** Reads from `$4000`–`$4014` return the CPU latch. A read from `$4015` returns APU status. Reads from `$4016` and `$4017` return controller 1 and 2 respectively. Each standard controller approximates the upper bits with `0x40 | buttonBit`. A **write** to `$4017` configures the APU frame counter. [I/O dispatch](../src/cpu.ts) · [Standard controller](../src/controller.ts) · [APU registers](../src/apu.ts)
+
 ### CPU
 - **Dummy Reads:** Implemented hardware-accurate "dummy reads" for indexed addressing modes (`ABS,X`, `ABS,Y`, `(IND),Y`) when crossing page boundaries. The CPU now performs a read at the partially calculated address before the final read, triggering any associated hardware side-effects (e.g., mapper banking).
 - **Zero Page Wrapping:** Corrected `IND,X` and `IND,Y` addressing modes to correctly wrap around the Zero Page boundary (`$FF` -> `$00`) when fetching pointers, rather than reading into the Stack page.
-- **Open Bus Latch:** CPU `dataBus` is updated on reads/writes, and controller reads return open-bus bits ($40) for bits 5-7.
 
 ### PPU
 - **Palette Mirroring:** Corrected the mirroring logic for palette RAM. Only the first entry of each sprite sub-palette (`$3F10`, `$3F14`, `$3F18`, `$3F1C`) mirrors the background transparency color (`$3F00`, `$3F04`, `$3F08`, `$3F0C`). This fixes background color issues in games relying on specific transparency behavior.
@@ -252,13 +256,20 @@ Recent updates have focused on "deep" hardware quirks and edge cases required fo
 - **OAM Overflow Bug:** Implemented the "sprite overflow bug." When more than 8 sprites are on a scanline, the PPU's sprite evaluation logic malfunctions, incorrectly incrementing a byte offset and reading garbage data (often interpreting Y-coordinates as tile indices or attributes) for subsequent overflow checks.
 - **NMI Suppression:** Implemented the race condition where reading `PPUSTATUS` (`$2002`) at the exact start of VBlank clears the VBlank flag and suppresses the NMI signal. Added a 3-cycle delay to the NMI trigger to accurately model this window.
 - **Grayscale Mode:** Added support for the grayscale bit in `PPUMASK` (`$2001`), used by games like *Street Fighter 2010* for visual effects.
-- **Open Bus:** PPU write-only register reads return the `ioBus` latch with per-bit decay tracking (`openBusDecayStamp`) to emulate open bus behavior. Bits decay to 0 after ~3 frames without refresh.
 
 ### APU
 - **Pulse Sweep Muting:** Refined the sweep unit logic to continuously check the target period against the `$7FF` limit, muting the channel if exceeded regardless of whether the sweep is enabled. This fixes "missing notes" in games like *Super Spike V'Ball*.
 - **Triangle Channel Mixing:** Corrected the mixing weight and interpolation logic for the Triangle channel to match hardware volume levels relative to Pulse and Noise.
-- **Open Bus + DMC DMA:** Only `$4015` is readable; other APU reads return undefined to let CPU open bus through. DMC DMA uses `cpuRead()` to update the CPU data bus.
 
 ### Mappers
 - **MMC5 Split-Screen:** Fixed the vertical split scrolling logic to correctly use the PPU's calculated VRAM address for ExRAM fetches, resolving graphical corruption in *Castlevania III*.
 - **MMC5 Extended Attributes:** Corrected the tile range check for Extended Attribute mode to include the prefetch cycle tiles.
+
+## 22. Performance decisions
+
+- **CPU dispatch.** All CPU instances share one opcode table and one addressing-mode table. Each opcode indexes both directly. When comparing traces, the NTSC clock rate of about 1.79 MHz counts **cycles** per second. Each instruction takes multiple cycles. [CPU dispatch](../src/cpu.ts)
+- **Cartridge memory.** The loader copies program (PRG) and graphics (CHR) data into owned byte arrays once. Bank views share those arrays. The base mapper records the source and offset for each 256-byte page when the mapping changes, so a mapped read uses the address high byte to find the page and the low byte to locate the data. [ROM loader](../src/rom.ts) · [Mapper page lookup](../src/mappers/mapper-base.ts)
+- **Video.** The PPU renders into a 256 × 240 `Uint32Array`. When fast-forward or audio catch-up runs several frames in one browser update, the console converts only the latest frame to RGBA and writes it to the canvas once. [Browser presentation](../src/nes-console.ts)
+- **Audio.** The APU precomputes the non-linear pulse and triangle/noise/DMC mixing tables. Each stereo sample uses table lookups, keeping the mixer divisions out of the sample loop. [APU mixer](../src/apu.ts)
+
+Earlier playtests reported less flicker and slowdown and more consistent shot registration in *Gradius II* and *Jackal*. Those observations came from play, with no before-and-after timings recorded. To measure a core change, run `npm run bench -- path/to/game.nes` on both revisions with the same ROM, Node.js version, and machine. The benchmark reports median ROM parse time and headless frame time. Canvas and input behavior require a browser playtest. [Benchmark script](../scripts/benchmark.ts)
