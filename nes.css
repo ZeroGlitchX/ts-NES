@@ -175,6 +175,22 @@ dialog table { margin-top: 16px; width: 100%; border-collapse: collapse; text-al
 dialog th, dialog td { border-bottom: 1px solid var(--line); padding: 7px 0; }
 dialog thead { color: var(--accent); }
 kbd { padding: 1px 4px; background: #32383b; border: 1px solid #4c5254; border-radius: 3px; font: 11px var(--mono); }
+@media (min-width: 901px) and (min-height: 521px) {
+    .handheld {
+        width: min(100%, 984px);
+        /* The 2× screen needs 512px plus 32px for the bezel and screen borders. */
+        grid-template-columns: minmax(140px, 1fr) minmax(0, 544px) minmax(140px, 1fr);
+    }
+    .screen { box-sizing: content-box; }
+}
+@media (min-width: 901px) and (min-height: 521px) and (max-height: 840px) {
+    .bar-inner { min-height: 50px; }
+    main { padding-top: 10px; }
+    h1 { font-size: 26px; }
+    .page-title { margin-bottom: 8px; }
+    .stage { padding-block: 14px 26px; }
+    .handheld { padding-block: 12px 16px; row-gap: 8px; }
+}
 @media (max-width: 900px) {
     .bar-inner, main { width: calc(100% - 40px); }
     .stage { padding: 32px 20px 40px; }
