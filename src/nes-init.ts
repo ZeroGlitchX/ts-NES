@@ -1,5 +1,5 @@
 import { Controller } from './controller.js';
-import { mountConsole, nes } from './nes-console.js';
+import { mountConsole, nes, pause, resume } from './nes-console.js';
 
 export { nes, pause, resume, setVolume } from './nes-console.js';
 
@@ -54,8 +54,67 @@ function bindPad(button: HTMLButtonElement, code: number) {
   window.addEventListener('blur', releaseAll);
 }
 
+function setupTheme() {
+  const button = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+  function apply(dark: boolean) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    button.setAttribute('aria-pressed', String(dark));
+    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    themeColor.content = dark ? '#181a21' : '#ebeae6';
+  }
+  try { apply(localStorage.getItem('nes_theme') !== 'light'); } catch { /* Keep the page default. */ }
+  button.addEventListener('click', event => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    apply(dark);
+    try { localStorage.setItem('nes_theme', dark ? 'dark' : 'light'); } catch { /* Session only. */ }
+    if (event.detail && nes.rom) {
+      document.querySelector<HTMLCanvasElement>('canvas[data-game-keys]')?.focus({ preventScroll: true });
+    }
+  });
+}
+
+function setupPanel() {
+  const station = document.querySelector<HTMLElement>('.station')!;
+  const screen = document.querySelector<HTMLCanvasElement>('#nes-canvas')!;
+  const toggle = document.querySelector<HTMLButtonElement>('#pause-btn')!;
+  const volume = document.querySelector<HTMLInputElement>('#volume')!;
+  const level = document.querySelector<HTMLOutputElement>('#volume-level')!;
+
+  function showVolume() {
+    level.value = volume.value + '%';
+    volume.style.setProperty('--level', level.value);
+  }
+  volume.addEventListener('input', showVolume);
+  showVolume();
+
+  // Only replace the displayed cartridge after a successful boot.
+  mountConsole((running, cartridge) => {
+    if (cartridge && nes.rom) {
+      const title = document.getElementById('info-title')!;
+      title.textContent = cartridge.replace(/\.nes$/i, '');
+      title.title = cartridge;
+      document.getElementById('metadata')!.textContent =
+        'Mapper ' + nes.rom.mapperType + ' · ' + nes.rom.getPcbClass();
+    }
+    station.dataset.state = running ? 'running' : 'paused';
+    document.getElementById('info-status')!.textContent = running ? 'Running' : 'Paused';
+    toggle.querySelector('span')!.textContent = running ? 'Pause' : 'Resume';
+    if (running) document.getElementById('gameContainer')!.scrollIntoView({ block: 'nearest' });
+  });
+  toggle.addEventListener('click', () => {
+    if (station.dataset.state === 'running') {
+      pause();
+    } else {
+      resume();
+      screen.focus({ preventScroll: true });
+    }
+  });
+}
+
 function startPage() {
-  mountConsole();
+  setupTheme();
+  setupPanel();
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-pad]')) {
     const code = padButtons[button.dataset.pad ?? ''];
     if (code !== undefined) bindPad(button, code);

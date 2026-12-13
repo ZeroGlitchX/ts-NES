@@ -30,6 +30,7 @@ function readSlot(text: string): SaveSlot<JsonValue> {
   };
 }
 
+// Slot indexes and storage keys start at zero. The menu and number keys start at one.
 const SAVE_STATE_PREFIX = 'nes_savestate_';
 const SAVE_STATE_VERSION = 3; // v3: strict versioned save state format
 
@@ -214,7 +215,7 @@ export function saveState(slot = 0) {
 
     // Report size saved
     const sizeKB = (json.length / 1024).toFixed(1);
-    logStatus(`💾 State saved to slot ${slot} (${sizeKB} KB)`, 'success');
+    logStatus(`💾 State saved to slot ${slot + 1} (${sizeKB} KB)`, 'success');
     return true;
   } catch (err) {
     if (err instanceof Error && err.name === 'QuotaExceededError') {
@@ -242,7 +243,7 @@ export function loadState(slot = 0) {
     const saved = localStorage.getItem(key);
 
     if (!saved) {
-      logStatus(`❌ No save state in slot ${slot}`, 'error');
+      logStatus(`❌ No save state in slot ${slot + 1}`, 'error');
       return false;
     }
 
@@ -261,7 +262,7 @@ export function loadState(slot = 0) {
 
     nes.fromJSON(readSnapshot(state.data));
 
-    logStatus(`📂 State loaded from slot ${slot}`, 'success');
+    logStatus(`📂 State loaded from slot ${slot + 1}`, 'success');
     return true;
   } catch (err) {
     logStatus(`❌ Load failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -326,7 +327,7 @@ export function quickLoad() {
 export function deleteState(slot = 0) {
   const key = SAVE_STATE_PREFIX + slot;
   localStorage.removeItem(key);
-  logStatus(`🗑️ Slot ${slot} deleted`, 'info');
+  logStatus(`🗑️ Slot ${slot + 1} deleted`, 'info');
 }
 
 /**
@@ -399,7 +400,7 @@ export function downloadState(slot = 0) {
   const saved = localStorage.getItem(key);
 
   if (!saved) {
-    logStatus(`❌ No save state in slot ${slot}`, 'error');
+    logStatus(`❌ No save state in slot ${slot + 1}`, 'error');
     return;
   }
 
@@ -408,11 +409,11 @@ export function downloadState(slot = 0) {
 
   const a = document.createElement('a');
   a.href = url;
-  a.download = `savestate_slot${slot}.json`;
+  a.download = `savestate_slot${slot + 1}.json`;
   a.click();
 
   URL.revokeObjectURL(url);
-  logStatus(`📥 Downloaded slot ${slot}`, 'success');
+  logStatus(`📥 Downloaded slot ${slot + 1}`, 'success');
 }
 
 /**
@@ -430,7 +431,7 @@ export async function importState(file: File, slot = 0): Promise<boolean> {
     }
     readSnapshot(state.data);
     localStorage.setItem(SAVE_STATE_PREFIX + slot, text);
-    logStatus(`📤 Imported to slot ${slot}`, 'success');
+    logStatus(`📤 Imported to slot ${slot + 1}`, 'success');
     return true;
   } catch (err) {
     logStatus(`❌ Import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');

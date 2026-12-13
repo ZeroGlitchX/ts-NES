@@ -54,6 +54,10 @@ The build uses whole-program compilation so the CPU flags, register names, bus a
 | Select       | Tab                | Back            | Create      |
 | Fast Forward | F (hold)           | —               | —           |
 
+The handheld stays upright with the controls below the screen, even when you rotate your phone. The menu sits to the right on wide screens and below the handheld on narrow screens. Use the sun or moon to switch page themes. The console and game colors stay the same. The browser remembers this choice separately from ts-GBC.
+
+The menu shows the loaded cartridge and mapper. **Pause** stops video and audio until you resume. Choose a slot in the **State** row, then use **Save** or **Load**. Select one or more audio channels to hear them in isolation, then press **Mix** to hear all channels again. Open **Controls** for both players’ keyboard mappings and shortcuts.
+
 The handheld’s D-pad, A/B, Start, and Select buttons control player one with touch or mouse. The game screen takes keyboard focus after a cartridge loads. Press Escape to return to the page controls. Gamepad support is automatic via the Gamepad API.
 
 ## Project Structure
@@ -162,8 +166,8 @@ The emulator uses an **AudioWorklet-based** audio system:
 
 - **F5** - Quick save (in-memory)
 - **F8** - Quick load (in-memory)
-- **Shift + 1..9** - Save to slot 0..8
-- **1..9** - Load from slot 0..8
+- **Shift + 1..9** - Save to slot 1..9
+- **1..9** - Load from slot 1..9
 - Persistent save files are strict **version 3** only (older versions are intentionally rejected)
 
 ### Debugging

@@ -126,14 +126,17 @@ test('v3 slots round-trip packed RAM and reject incompatible imports', async t =
   const image = cartridge();
   nes.loadROM(image);
   nes.frame();
-  initSaveStates(nes);
+  const messages: string[] = [];
+  initSaveStates(nes, message => { messages.push(message); });
   assert.equal(saveState(2), true);
+  assert.match(messages.at(-1)!, /saved to slot 3/);
   const saved = slots.get('nes_savestate_2');
   assert.ok(saved);
   assert.equal(JSON.parse(saved).data.cpu.ram.__t__, 'u8');
   const clock = nes.ppu.ppuClock, ram = nes.cpu.ram.slice();
   nes.frame();
   assert.equal(loadState(2), true);
+  assert.match(messages.at(-1)!, /loaded from slot 3/);
   assert.deepEqual(nes.cpu.ram, ram);
   assert.equal(nes.ppu.ppuClock, clock);
   assert.equal(await importState(new File([saved], 'slot.json'), 3), true);

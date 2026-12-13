@@ -36,6 +36,8 @@ let fastForward = false;
 let lastFrameTime = 0;
 let animationFrame: number | undefined;
 let mounted: AbortController | undefined;
+type PlaybackListener = (running: boolean, cartridge?: string) => void;
+let onPlaybackChange: PlaybackListener | undefined;
 
 function getFrameIntervalMs() {
   const interval = nes && Number.isFinite(nes.frameTime) ? nes.frameTime : (1000 / 60);
@@ -382,7 +384,7 @@ async function nesBoot(romData: RomData, signal: AbortSignal) {
   }
 }
 
-async function nesLoadData(romData: RomData, signal: AbortSignal) {
+async function nesLoadData(romData: RomData, name: string, signal: AbortSignal) {
   signal.throwIfAborted();
   if (!nesInit('nes-canvas')) throw new Error('Canvas rendering is unavailable');
   await nesBoot(romData, signal);
@@ -396,6 +398,7 @@ async function nesLoadData(romData: RomData, signal: AbortSignal) {
     surface.tabIndex = 0;
     surface.focus({ preventScroll: true });
   }
+  onPlaybackChange?.(true, name);
   logStatus('✓ ROM loaded', 'success');
   if (nes.rom) logStatus(`📋 PCB: NES-${nes.rom.getPcbClass()} (Mapper ${nes.rom.mapperType})`, 'info');
 }
@@ -426,7 +429,7 @@ async function startEmulator(defaultRom: string, signal: AbortSignal) {
   try {
     const response = await fetch(defaultRom, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    await nesLoadData(new Uint8Array(await response.arrayBuffer()), signal);
+    await nesLoadData(new Uint8Array(await response.arrayBuffer()), defaultRom.slice(defaultRom.lastIndexOf('/') + 1), signal);
   } catch (err) {
     if (signal.aborted) return;
     logStatus(`Failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -449,7 +452,7 @@ function handleDrop(e: DragEvent, signal: AbortSignal) {
 async function loadFile(file: File, signal: AbortSignal) {
   logStatus(`📦 Loading: ${file.name}`, 'info');
   try {
-    await nesLoadData(new Uint8Array(await file.arrayBuffer()), signal);
+    await nesLoadData(new Uint8Array(await file.arrayBuffer()), file.name, signal);
   } catch (err) {
     if (signal.aborted) return;
     logStatus(`❌ ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -457,12 +460,17 @@ async function loadFile(file: File, signal: AbortSignal) {
 }
 
 function setVolume(v: number) { if (gainNode) gainNode.gain.value = v * v; }
-function pause() { emulationRunning = false; audioCtx?.suspend(); }
+function pause() {
+  emulationRunning = false;
+  audioCtx?.suspend();
+  onPlaybackChange?.(false);
+}
 function resume() {
   emulationRunning = true;
   if (audioCtx) {
     audioCtx.resume().then(syncAudioTime);
   }
+  onPlaybackChange?.(true);
 }
 
 export { pause, resume, setVolume };
@@ -492,8 +500,9 @@ function updateGamepadStatus() {
 
 // Attach only after the host renders its console. Aborting a mount also
 // invalidates file reads, ROM fetches and audio setup still in flight.
-export function mountConsole(): () => void {
+export function mountConsole(listener?: PlaybackListener): () => void {
   mounted?.abort();
+  onPlaybackChange = listener;
   const session = new AbortController();
   mounted = session;
   const { signal } = session;
@@ -654,6 +663,7 @@ export function mountConsole(): () => void {
       gamepadStates[i].fill(false);
       axisStates[i] = { up: false, down: false, left: false, right: false };
     }
+    onPlaybackChange = undefined;
     mounted = undefined;
   }, { once: true });
   return () => session.abort();
