@@ -1,8 +1,0 @@
-.gitignore
-.claude/
-logs/
-node_modules/
-dist/
-roms/
-ts-nes-app/
-docs/Typescript_Port_Strategy.md
