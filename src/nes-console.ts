@@ -2,6 +2,7 @@ import type { RomData } from "./types.js";
 
 import { NES, Controller, applyCompatibilityFixes, initSaveStates, saveState, loadState } from './index.js';
 import { clearQuickSave } from './nes-save-states.js';
+import { setupGamepads } from './padSetup.js';
 import { PlayerInput } from './nes-input.js';
 import { initDebug } from '../debug/debug.js';
 
@@ -47,23 +48,6 @@ function getFrameIntervalMs() {
   const interval = nes && Number.isFinite(nes.frameTime) ? nes.frameTime : (1000 / 60);
   return interval > 0 ? interval : (1000 / 60);
 }
-
-// GAMEPAD - Support for 2 players
-const gamepadIndices: [number | null, number | null] = [null, null]; // [player1, player2]
-// Button mappings for standard controllers
-const GAMEPAD_MAP = {
-  0: Controller.BUTTON_A, 1: Controller.BUTTON_B,      // 8Bitdo N30: A=0, B=1
-  2: Controller.BUTTON_B, 3: Controller.BUTTON_A,      // Standard: X=B, Y=A alt
-  8: Controller.BUTTON_SELECT, 9: Controller.BUTTON_START,   // Standard
-  10: Controller.BUTTON_SELECT, 11: Controller.BUTTON_START, // 8Bitdo N30
-  12: Controller.BUTTON_UP, 13: Controller.BUTTON_DOWN,      // Standard D-pad buttons
-  14: Controller.BUTTON_LEFT, 15: Controller.BUTTON_RIGHT
-};
-
-const GAMEPAD_BUTTONS = Object.entries(GAMEPAD_MAP).map(([index, button]) => [Number(index), button] as const);
-
-// Axis threshold for D-pad detection
-const AXIS_THRESHOLD = 0.5;
 
 // Keyboard mappings for both players
 const KEYBOARD_MAP_P1: Partial<Record<number, number>> = {
@@ -257,35 +241,9 @@ function onAnimationFrame(timestamp: number) {
     imageData.data[base + 3] = 0xFF;                // A (opaque)
   }
   canvasCtx.putImageData(imageData, 0, 0);
-
-  pollGamepad();
 }
 
 // INPUT
-function pollGamepadForPlayer(playerIndex: 0 | 1) {
-  const gpIndex = gamepadIndices[playerIndex];
-  if (gpIndex === null) return;
-
-  const gp = navigator.getGamepads()[gpIndex];
-  let mask = 0;
-  if (gp?.connected) {
-    for (const [btn, nesBtn] of GAMEPAD_BUTTONS) {
-      if (gp.buttons[btn]?.pressed) mask |= 1 << nesBtn;
-    }
-    const [x = 0, y = 0] = gp.axes;
-    if (x < -AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_LEFT;
-    if (x > AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_RIGHT;
-    if (y < -AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_UP;
-    if (y > AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_DOWN;
-  }
-  players[playerIndex].set('gamepad', mask);
-}
-
-function pollGamepad() {
-  pollGamepadForPlayer(0); // Player 1
-  pollGamepadForPlayer(1); // Player 2
-}
-
 function handleKey(keyCode: number, pressed: boolean) {
   const p1 = KEYBOARD_MAP_P1[keyCode];
   const p2 = KEYBOARD_MAP_P2[keyCode];
@@ -481,28 +439,6 @@ function resume() {
 export { pause, resume, setVolume };
 
 // EVENTS
-function updateGamepadStatus() {
-  const s = document.getElementById('gamepadStatus');
-  if (!s) return;
-
-  const p1 = gamepadIndices[0] !== null;
-  const p2 = gamepadIndices[1] !== null;
-
-  if (p1 && p2) {
-    s.textContent = 'Gamepads: P1 + P2';
-    s.className = 'connected';
-  } else if (p1) {
-    s.textContent = 'Gamepad: P1';
-    s.className = 'connected';
-  } else if (p2) {
-    s.textContent = 'Gamepad: P2';
-    s.className = 'connected';
-  } else {
-    s.textContent = 'Gamepad: Not connected';
-    s.className = 'disconnected';
-  }
-}
-
 // Attach only after the host renders its console. Aborting a mount also
 // invalidates file reads, ROM fetches and audio setup still in flight.
 export function mountConsole(listener?: PlaybackListener): () => void {
@@ -545,21 +481,17 @@ export function mountConsole(listener?: PlaybackListener): () => void {
   keyboardSurface?.addEventListener('blur', releaseKeys, { signal });
   window.addEventListener('blur', releaseKeys, { signal });
 
-  function connectGamepad(index: number) {
-    if (gamepadIndices.includes(index)) return;
-    const slot = gamepadIndices.indexOf(null);
-    if (slot >= 0) gamepadIndices[slot] = index;
-    updateGamepadStatus();
-  }
-  window.addEventListener('gamepadconnected', e => connectGamepad(e.gamepad.index), { signal });
-
-  window.addEventListener('gamepaddisconnected', e => {
-    const index = gamepadIndices.indexOf(e.gamepad.index);
-    if (index < 0) return;
-    gamepadIndices[index] = null;
-    players[index].set('gamepad', 0);
-    updateGamepadStatus();
-  }, { signal });
+  setupGamepads({
+    signal,
+    running: () => emulationRunning,
+    suspend: () => { releaseKeys(); pause(); },
+    resume: () => {
+      if (!nes.rom) return;
+      resume();
+      keyboardSurface?.focus({ preventScroll: true });
+    },
+    output: (index, mask) => players[index].set('gamepad', nes.rom && !emulationRunning ? 0 : mask)
+  });
 
   window.addEventListener('dragover', e => e.preventDefault(), { signal });
   window.addEventListener('drop', e => e.preventDefault(), { signal });
@@ -661,11 +593,6 @@ export function mountConsole(listener?: PlaybackListener): () => void {
     void loadFile(file, signal);
   }, { signal });
 
-  for (const pad of navigator.getGamepads?.() ?? []) {
-    if (pad?.connected) connectGamepad(pad.index);
-  }
-  updateGamepadStatus();
-
   signal.addEventListener('abort', () => {
     if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
     animationFrame = undefined;
@@ -678,7 +605,6 @@ export function mountConsole(listener?: PlaybackListener): () => void {
     gainNode = null;
     for (const i of [0, 1] as const) {
       players[i].clear();
-      gamepadIndices[i] = null;
     }
     onPlaybackChange = undefined;
     mounted = undefined;

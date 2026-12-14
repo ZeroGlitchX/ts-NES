@@ -62,6 +62,14 @@ The speaker button toggles **Mute** without moving the volume slider. Adjusting 
 
 The handheld’s D-pad, A/B, Start, and Select buttons control player one with touch or mouse. The game screen takes keyboard focus after a cartridge loads. Press Escape to return to the page controls. Gamepad support is automatic via the Gamepad API. The key labels light up for player one as you use the keyboard, handheld buttons or gamepad.
 
+### Gamepad setup
+
+Press a button on each controller, then open **Gamepad → Set up**. Setup pauses a running game. Select **Player 1** or **Player 2** and choose a controller. **Automatic** assigns the first available pad to each open port. A pinned port waits for its controller to reconnect.
+
+The monitor shows the button or axis the browser reports. Choose a slot and press a control to remap it. An occupied input trades places with the old assignment. **Test buttons** walks through the controls one at a time. Release each one before the next, use **Back** to retry or **Skip** for a missing shoulder, then **Apply** to accept the draft. You can assign a shoulder manually to any console button.
+
+**Done** returns to the game. The browser remembers assignments by controller profile when storage is available. **Restore defaults** resets the current profile.
+
 ## Project Structure
 
 ```
@@ -79,6 +87,8 @@ The handheld’s D-pad, A/B, Start, and Select buttons control player one with t
     ├── types.ts                # Hardware and host interfaces
     ├── audio-worklet.ts        # Audio rendering thread
     ├── nes-init.ts             # Standalone page startup
+    ├── padSetup.ts             # Device selection, live monitor and guided test
+    ├── padBindings.ts          # Port assignment and per-controller mappings
     ├── nes-input.ts            # Merge keyboard, gamepad and handheld buttons
     ├── nes-console.ts          # Canvas, audio, input, and embeddable console
     ├── nes-save-states.ts      # Save state system
