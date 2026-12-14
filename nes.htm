@@ -13,9 +13,9 @@
     <main class="station">
         <section id="gameContainer" class="stage" aria-label="Portable NES, player one">
             <div class="handheld">
-                <div class="molding" aria-hidden="true"><i></i><b></b><i></i></div>
+                <div class="molding" aria-hidden="true"><i></i><b></b><span class="bits">8-BIT</span><i></i></div>
                 <div class="bezel">
-                    <div class="screen">
+                    <div class="screen" data-display="pixel">
                         <canvas id="nes-canvas" width="256" height="240" tabindex="-1" data-game-keys aria-label="Game screen, Escape releases keyboard controls"></canvas>
                         <button type="button" id="overlay" data-default-rom="roms/Gauntlet.nes">
                             <span class="screen-state">Standby</span>
@@ -72,6 +72,9 @@
                     <span id="metadata">Drop a .nes file here</span>
                 </div>
                 <span id="info-status" role="status">Idle</span>
+                <button id="eject" title="Eject cartridge" aria-label="Eject cartridge" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14l8-10 8 10zM4 19h16"/></svg>
+                </button>
             </div>
 
             <div class="transport">
@@ -89,10 +92,10 @@
 
             <div class="settings">
                 <div class="row volume">
-                    <label for="volume">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>
-                        Volume
-                    </label>
+                    <button id="mute" title="Mute audio" aria-label="Mute audio" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="sound" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/><path class="silent" d="M16 9l6 6m0-6-6 6"/></svg>
+                    </button>
+                    <label for="volume">Volume</label>
                     <input type="range" id="volume" min="0" max="100" value="50">
                     <output id="volume-level" for="volume">50%</output>
                 </div>
@@ -106,12 +109,23 @@
                     <button type="button" class="audio-toggle" data-channel="expansion" aria-pressed="false" title="Expansion">EXP</button>
                     <button type="button" id="audio-mix" title="Clear solos">Mix</button>
                 </div>
+                <div class="row">
+                    <h2 id="display-label">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg>
+                        Display
+                    </h2>
+                    <div class="display" role="group" aria-labelledby="display-label">
+                        <button data-mode="pixel" aria-pressed="true"><i></i>Pixel</button>
+                        <button data-mode="smooth" aria-pressed="false"><i></i>Smooth</button>
+                        <button data-mode="crt" aria-pressed="false"><i></i>CRT</button>
+                    </div>
+                </div>
                 <div class="row session-row">
                     <label for="save-slot">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-8h10v8"/></svg>
                         State
                     </label>
-                    <select id="save-slot" aria-label="Save slot">
+                    <select id="save-slot" disabled data-needs-rom aria-label="Save slot">
                         <option value="0">Slot 1</option>
                         <option value="1">Slot 2</option>
                         <option value="2">Slot 3</option>
@@ -136,10 +150,10 @@
                     <span>Player 1</span>
                 </div>
                 <dl>
-                    <div><dt>D-pad</dt><dd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dd></div>
-                    <div><dt>Start</dt><dd><kbd>Enter</kbd></dd></div>
-                    <div><dt>A / B</dt><dd><kbd>A</kbd><kbd>S</kbd></dd></div>
-                    <div><dt>Select</dt><dd><kbd>Tab</kbd></dd></div>
+                    <div><dt>D-pad</dt><dd><kbd data-control="left">←</kbd><kbd data-control="up">↑</kbd><kbd data-control="down">↓</kbd><kbd data-control="right">→</kbd></dd></div>
+                    <div><dt>Start</dt><dd><kbd data-control="start">Enter</kbd></dd></div>
+                    <div><dt>A / B</dt><dd><kbd data-control="a">A</kbd><kbd data-control="b">S</kbd></dd></div>
+                    <div><dt>Select</dt><dd><kbd data-control="select">Tab</kbd></dd></div>
                 </dl>
             </div>
 

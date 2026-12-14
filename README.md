@@ -56,9 +56,11 @@ The build uses whole-program compilation so the CPU flags, register names, bus a
 
 The handheld stays upright with the controls below the screen, even when you rotate your phone. The menu sits to the right on wide screens and below the handheld on narrow screens. Use the sun or moon to switch page themes. The console and game colors stay the same. The browser remembers this choice separately from ts-GBC.
 
-The menu shows the loaded cartridge and mapper. **Pause** stops video and audio until you resume. Choose a slot in the **State** row, then use **Save** or **Load**. Select one or more audio channels to hear them in isolation, then press **Mix** to hear all channels again. Open **Controls** for both players’ keyboard mappings and shortcuts.
+The menu shows the loaded cartridge and mapper. **Pause** stops video and audio until you resume. **Eject** returns to standby and clears the in-memory quick save. Numbered saves stay in browser storage. Choose a slot in the **State** row, then use **Save** or **Load**. Select one or more audio channels to hear them in isolation, then press **Mix** to hear all channels again. Open **Controls** for both players’ keyboard mappings and shortcuts.
 
-The handheld’s D-pad, A/B, Start, and Select buttons control player one with touch or mouse. The game screen takes keyboard focus after a cartridge loads. Press Escape to return to the page controls. Gamepad support is automatic via the Gamepad API.
+The speaker button toggles **Mute** without moving the volume slider. Adjusting the slider restores sound. Under **Display**, choose **Pixel** for sharp edges, **Smooth** for blended pixels or **CRT** for scanlines and shading. These filters affect only the displayed picture.
+
+The handheld’s D-pad, A/B, Start, and Select buttons control player one with touch or mouse. The game screen takes keyboard focus after a cartridge loads. Press Escape to return to the page controls. Gamepad support is automatic via the Gamepad API. The key labels light up for player one as you use the keyboard, handheld buttons or gamepad.
 
 ## Project Structure
 
@@ -77,6 +79,7 @@ The handheld’s D-pad, A/B, Start, and Select buttons control player one with t
     ├── types.ts                # Hardware and host interfaces
     ├── audio-worklet.ts        # Audio rendering thread
     ├── nes-init.ts             # Standalone page startup
+    ├── nes-input.ts            # Merge keyboard, gamepad and handheld buttons
     ├── nes-console.ts          # Canvas, audio, input, and embeddable console
     ├── nes-save-states.ts      # Save state system
     ├── cpu.ts                  # 6502 CPU emulation

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { PlayerInput } from '../src/nes-input.js';
 import { NESDebug } from '../debug/debug.js';
 import { Controller, NES, ROM } from '../src/index.js';
 import { getSupportedMappers } from '../src/mappers/mapper-factory.js';
@@ -57,6 +58,48 @@ test('cartridge bank views share owned storage and preserve legacy binary string
   assert.equal(rom.prg.byteLength, 0x8000);
   assert.ok(rom.prg.subarray(17).every(byte => byte === 0));
   assert.ok(rom.chr.every(byte => byte === 0));
+});
+
+test('key highlights follow combined inputs, including alternate keys and opposite directions', () => {
+  const pad = new Controller();
+  const inputs = new PlayerInput(pad);
+  const changes: number[] = [];
+  inputs.onChange = held => changes.push(held);
+  const a = 1 << Controller.BUTTON_A;
+  const left = 1 << Controller.BUTTON_LEFT;
+  const right = 1 << Controller.BUTTON_RIGHT;
+  inputs.set(65, a);
+  inputs.set(81, a);
+  inputs.set('gamepad', a | left);
+  inputs.set(65, 0);
+  inputs.set(81, 0);
+  inputs.set('pad:right', right);
+  assert.equal(pad.currentState, a | right);
+  inputs.set('pad:right', 0);
+  assert.equal(pad.currentState, a | left);
+  inputs.clear();
+  assert.equal(pad.currentState, 0);
+  assert.deepEqual(changes, [a, a | left, a | right, a | left, 0]);
+});
+
+test('eject detaches the mapper, clears input and permits a fresh boot', t => {
+  t.mock.method(console, 'log', () => {});
+  const nes = new NES();
+  nes.loadROM(cartridge(4));
+  nes.buttonDown(1, Controller.BUTTON_A);
+  nes.buttonDown(2, Controller.BUTTON_SELECT);
+  nes.zapperFireDown();
+  nes.eject();
+  assert.equal(nes.rom, null);
+  assert.equal(nes.romData, null);
+  assert.equal(nes.mmap, null);
+  assert.equal(nes.controllers[1].currentState | nes.controllers[2].currentState, 0);
+  assert.equal(nes.zapper.fired, false);
+  assert.throws(() => nes.toJSON(), /Load a ROM/);
+  nes.loadROM(cartridge());
+  nes.frame();
+  assert.equal(nes.fpsFrameCount, 1);
+  assert.equal(nes.break, false);
 });
 
 test('controller latch preserves button order and opposite-direction handling', () => {
