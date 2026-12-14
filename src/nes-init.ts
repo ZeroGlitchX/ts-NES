@@ -1,5 +1,5 @@
 import { Controller } from './controller.js';
-import { mountConsole, nes, pause, resume } from './nes-console.js';
+import { mountConsole, nes, pause, playerOne, resume } from './nes-console.js';
 
 export { nes, pause, resume, setVolume } from './nes-console.js';
 
@@ -13,17 +13,11 @@ const padButtons: Record<string, number> = {
 function bindPad(button: HTMLButtonElement, code: number) {
   const held = new Set<number | string>();
   function press(input: number | string) {
-    if (!held.size) {
-      nes.buttonDown(1, code);
-      button.classList.add('held');
-    }
+    if (!held.size) playerOne.set('pad:' + code, 1 << code);
     held.add(input);
   }
   function release(input: number | string) {
-    if (held.delete(input) && !held.size) {
-      nes.buttonUp(1, code);
-      button.classList.remove('held');
-    }
+    if (held.delete(input) && !held.size) playerOne.set('pad:' + code, 0);
   }
   button.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
@@ -51,6 +45,7 @@ function bindPad(button: HTMLButtonElement, code: number) {
   });
   const releaseAll = () => { for (const input of held) release(input); };
   button.addEventListener('blur', releaseAll);
+  document.getElementById('eject')?.addEventListener('click', releaseAll);
   window.addEventListener('blur', releaseAll);
 }
 
@@ -78,28 +73,35 @@ function setupPanel() {
   const station = document.querySelector<HTMLElement>('.station')!;
   const screen = document.querySelector<HTMLCanvasElement>('#nes-canvas')!;
   const toggle = document.querySelector<HTMLButtonElement>('#pause-btn')!;
-  const volume = document.querySelector<HTMLInputElement>('#volume')!;
-  const level = document.querySelector<HTMLOutputElement>('#volume-level')!;
-
-  function showVolume() {
-    level.value = volume.value + '%';
-    volume.style.setProperty('--level', level.value);
+  const eject = document.querySelector<HTMLButtonElement>('#eject')!;
+  const title = document.getElementById('info-title')!;
+  const metadata = document.getElementById('metadata')!;
+  const filters = document.querySelectorAll<HTMLButtonElement>('[data-mode]');
+  for (const button of filters) {
+    button.addEventListener('click', event => {
+      screen.parentElement!.dataset.display = button.dataset.mode;
+      for (const option of filters) option.setAttribute('aria-pressed', String(option === button));
+      if (event.detail && nes.rom) screen.focus({ preventScroll: true });
+    });
   }
-  volume.addEventListener('input', showVolume);
-  showVolume();
 
   // Only replace the displayed cartridge after a successful boot.
   mountConsole((running, cartridge) => {
-    if (cartridge && nes.rom) {
-      const title = document.getElementById('info-title')!;
+    const idle = !nes.rom;
+    eject.hidden = idle;
+    if (idle) {
+      title.textContent = 'No ROM loaded';
+      title.removeAttribute('title');
+      metadata.textContent = 'Drop a .nes file here';
+    } else if (cartridge && nes.rom) {
       title.textContent = cartridge.replace(/\.nes$/i, '');
       title.title = cartridge;
-      document.getElementById('metadata')!.textContent =
+      metadata.textContent =
         'Mapper ' + nes.rom.mapperType + ' · ' + nes.rom.getPcbClass();
     }
-    station.dataset.state = running ? 'running' : 'paused';
-    document.getElementById('info-status')!.textContent = running ? 'Running' : 'Paused';
-    toggle.querySelector('span')!.textContent = running ? 'Pause' : 'Resume';
+    station.dataset.state = idle ? 'idle' : running ? 'running' : 'paused';
+    document.getElementById('info-status')!.textContent = idle ? 'Idle' : running ? 'Running' : 'Paused';
+    toggle.querySelector('span')!.textContent = idle || running ? 'Pause' : 'Resume';
     if (running) document.getElementById('gameContainer')!.scrollIntoView({ block: 'nearest' });
   });
   toggle.addEventListener('click', () => {
@@ -115,10 +117,21 @@ function setupPanel() {
 function startPage() {
   setupTheme();
   setupPanel();
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-pad]')) {
-    const code = padButtons[button.dataset.pad ?? ''];
-    if (code !== undefined) bindPad(button, code);
-  }
+  const buttons = Object.entries(padButtons).map(([name, code]) => {
+    const button = document.querySelector<HTMLButtonElement>(`[data-pad="${name}"]`)!;
+    const key = document.querySelector(`kbd[data-control="${name}"]`)!;
+    bindPad(button, code);
+    return { button, key, bit: 1 << code };
+  });
+  playerOne.onChange = mask => {
+    for (const { button, key, bit } of buttons) {
+      const held = !!(mask & bit);
+      button.classList.toggle('held', held);
+      button.setAttribute('aria-pressed', String(held));
+      key.classList.toggle('held', held);
+    }
+  };
+  playerOne.onChange(0);
   const guide = document.querySelector<HTMLDialogElement>('#control-guide');
   document.getElementById('show-controls')?.addEventListener('click', () => guide?.showModal());
 }

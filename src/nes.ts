@@ -237,6 +237,16 @@ export class NES {
     }
   }
 
+  eject() {
+    this.stop();
+    this.papu.clearExpansionAudioSources();
+    this.mmap = this.rom = this.romData = null;
+    this.zapperFireUp();
+    for (const pad of Object.values(this.controllers)) {
+      pad.currentState = pad.strobedState = pad.strobeByte = pad.shiftRegister = 0;
+    }
+  }
+
   // Loads a ROM file into the CPU and PPU. The ROM file is validated first.
   loadROM(data: RomData) {
 

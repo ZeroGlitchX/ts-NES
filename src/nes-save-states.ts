@@ -41,6 +41,10 @@ let logStatus: StatusLogger = () => {}; // No-op logger for production
 // Quick save held in memory (uncompressed for speed)
 let quickSaveData: SaveSlot<Snapshot> | null = null;
 
+export function clearQuickSave() {
+  quickSaveData = null;
+}
+
 // COMPRESSION UTILITIES - Base64 encoding for typed arrays
 // Reduces save state size by ~30-40% compared to JSON arrays
 
@@ -445,6 +449,7 @@ export async function importState(file: File, slot = 0): Promise<boolean> {
  * 1-9 = Load slot, Shift+1-9 = Save to slot
  */
 function handleSaveStateKeys(e: KeyboardEvent) {
+  if (!nes?.rom) return;
   // Ignore if typing in an input
   if (document.activeElement?.tagName === 'INPUT' ||
       document.activeElement?.tagName === 'TEXTAREA') {

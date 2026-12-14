@@ -1,6 +1,8 @@
 import type { RomData } from "./types.js";
 
 import { NES, Controller, applyCompatibilityFixes, initSaveStates, saveState, loadState } from './index.js';
+import { clearQuickSave } from './nes-save-states.js';
+import { PlayerInput } from './nes-input.js';
 import { initDebug } from '../debug/debug.js';
 
 // CONSTANTS
@@ -32,6 +34,8 @@ const sampleBatchR = new Float32Array(AUDIO_BUFFER_SIZE);
 let batchPos = 0;
 
 let emulationRunning = false;
+let muted = false;
+let selection = 0;
 let fastForward = false;
 let lastFrameTime = 0;
 let animationFrame: number | undefined;
@@ -46,15 +50,6 @@ function getFrameIntervalMs() {
 
 // GAMEPAD - Support for 2 players
 const gamepadIndices: [number | null, number | null] = [null, null]; // [player1, player2]
-const gamepadStates = [
-  new Array<boolean>(16).fill(false),
-  new Array<boolean>(16).fill(false)
-];
-const axisStates = [
-  { up: false, down: false, left: false, right: false },
-  { up: false, down: false, left: false, right: false }
-];
-
 // Button mappings for standard controllers
 const GAMEPAD_MAP = {
   0: Controller.BUTTON_A, 1: Controller.BUTTON_B,      // 8Bitdo N30: A=0, B=1
@@ -103,6 +98,9 @@ export const nes = new NES({
   }
 });
 
+export const playerOne = new PlayerInput(nes.controllers[1]);
+const players = [playerOne, new PlayerInput(nes.controllers[2])] as const;
+
 declare global {
   interface Window {
     nes: NES;
@@ -130,7 +128,7 @@ async function initAudio(signal: AbortSignal) {
     });
     const gain = context.createGain();
     const volume = document.querySelector<HTMLInputElement>('#volume');
-    gain.gain.value = volume ? (volume.valueAsNumber / 100) ** 2 : 0.5;
+    gain.gain.value = muted ? 0 : (volume ? (volume.valueAsNumber / 100) ** 2 : 0.5);
     worklet.connect(gain);
     gain.connect(context.destination);
     nes.opts.sampleRate = context.sampleRate;
@@ -269,48 +267,18 @@ function pollGamepadForPlayer(playerIndex: 0 | 1) {
   if (gpIndex === null) return;
 
   const gp = navigator.getGamepads()[gpIndex];
-  if (!gp) return;
-
-  const nesPlayer = playerIndex === 0 ? 1 : 2; // NES uses 1-based player numbers
-  const gamepadState = gamepadStates[playerIndex];
-  const axisState = axisStates[playerIndex];
-
-  // Poll buttons
-  for (const [btn, nesBtn] of GAMEPAD_BUTTONS) {
-    const pressed = gp.buttons[btn]?.pressed ?? false;
-    if (pressed !== gamepadState[btn]) {
-      gamepadState[btn] = pressed;
-      pressed ? nes.buttonDown(nesPlayer, nesBtn) : nes.buttonUp(nesPlayer, nesBtn);
+  let mask = 0;
+  if (gp?.connected) {
+    for (const [btn, nesBtn] of GAMEPAD_BUTTONS) {
+      if (gp.buttons[btn]?.pressed) mask |= 1 << nesBtn;
     }
+    const [x = 0, y = 0] = gp.axes;
+    if (x < -AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_LEFT;
+    if (x > AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_RIGHT;
+    if (y < -AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_UP;
+    if (y > AXIS_THRESHOLD) mask |= 1 << Controller.BUTTON_DOWN;
   }
-
-  // Poll axes for D-pad (8Bitdo N30 and similar controllers)
-  if (gp.axes.length >= 2) {
-    const xAxis = gp.axes[0];
-    const yAxis = gp.axes[1];
-
-    const left = xAxis < -AXIS_THRESHOLD;
-    const right = xAxis > AXIS_THRESHOLD;
-    const up = yAxis < -AXIS_THRESHOLD;
-    const down = yAxis > AXIS_THRESHOLD;
-
-    if (left !== axisState.left) {
-      axisState.left = left;
-      left ? nes.buttonDown(nesPlayer, Controller.BUTTON_LEFT) : nes.buttonUp(nesPlayer, Controller.BUTTON_LEFT);
-    }
-    if (right !== axisState.right) {
-      axisState.right = right;
-      right ? nes.buttonDown(nesPlayer, Controller.BUTTON_RIGHT) : nes.buttonUp(nesPlayer, Controller.BUTTON_RIGHT);
-    }
-    if (up !== axisState.up) {
-      axisState.up = up;
-      up ? nes.buttonDown(nesPlayer, Controller.BUTTON_UP) : nes.buttonUp(nesPlayer, Controller.BUTTON_UP);
-    }
-    if (down !== axisState.down) {
-      axisState.down = down;
-      down ? nes.buttonDown(nesPlayer, Controller.BUTTON_DOWN) : nes.buttonUp(nesPlayer, Controller.BUTTON_DOWN);
-    }
-  }
+  players[playerIndex].set('gamepad', mask);
 }
 
 function pollGamepad() {
@@ -318,11 +286,11 @@ function pollGamepad() {
   pollGamepadForPlayer(1); // Player 2
 }
 
-function handleKey(callback: NES["buttonDown"], keyCode: number) {
+function handleKey(keyCode: number, pressed: boolean) {
   const p1 = KEYBOARD_MAP_P1[keyCode];
   const p2 = KEYBOARD_MAP_P2[keyCode];
-  if (p1 !== undefined) callback(1, p1);
-  if (p2 !== undefined) callback(2, p2);
+  if (p1 !== undefined) players[0].set(keyCode, pressed ? 1 << p1 : 0);
+  if (p2 !== undefined) players[1].set(keyCode, pressed ? 1 << p2 : 0);
   return p1 !== undefined || p2 !== undefined;
 }
 
@@ -345,7 +313,14 @@ function nesInit(canvasId: string) {
   return true;
 }
 
-async function nesBoot(romData: RomData, signal: AbortSignal) {
+function clearAudio() {
+  batchPos = 0;
+  resetAudioQueue();
+  audioWorkletNode?.port.postMessage({ type: 'reset' });
+}
+
+async function nesLoadData(romData: RomData, name: string, signal: AbortSignal, request: number) {
+  if (signal.aborted || request !== selection) return;
   const ready = audioReady ??= initAudio(signal);
   let context: AudioContext;
   try {
@@ -354,12 +329,9 @@ async function nesBoot(romData: RomData, signal: AbortSignal) {
     if (audioReady === ready) audioReady = null;
     throw err;
   }
-  signal.throwIfAborted();
-
-  // Reset audio state
-  batchPos = 0;
-  resetAudioQueue();
-  audioWorkletNode?.port.postMessage({ type: 'reset' });
+  if (signal.aborted || request !== selection) return;
+  if (!nesInit('nes-canvas')) throw new Error('Canvas rendering is unavailable');
+  clearAudio();
 
   // Load ROM - now accepts Uint8Array directly (modern, hardware-accurate)
   nes.loadROM(romData);
@@ -374,25 +346,15 @@ async function nesBoot(romData: RomData, signal: AbortSignal) {
   flushAudio();
 
   // Now start audio playback
-  if (context.state === 'suspended') await context.resume();
-  signal.throwIfAborted();
+  await context.resume();
+  if (signal.aborted || request !== selection) return;
   syncAudioTime();
 
   emulationRunning = true;
   if (animationFrame === undefined) {
     animationFrame = requestAnimationFrame(onAnimationFrame);
   }
-}
-
-async function nesLoadData(romData: RomData, name: string, signal: AbortSignal) {
-  signal.throwIfAborted();
-  if (!nesInit('nes-canvas')) throw new Error('Canvas rendering is unavailable');
-  await nesBoot(romData, signal);
-  signal.throwIfAborted();
-  hideOverlay();
-  for (const control of document.querySelectorAll<HTMLButtonElement>('[data-needs-rom]')) {
-    control.disabled = false;
-  }
+  showCartridge(true);
   const surface = document.querySelector<HTMLCanvasElement>('canvas[data-game-keys]');
   if (surface) {
     surface.tabIndex = 0;
@@ -419,19 +381,28 @@ function logStatus(msg: string, type = 'info') {
   s.scrollTop = s.scrollHeight;
 }
 
-function hideOverlay() {
-  const o = document.getElementById('overlay');
-  if (o) { o.style.opacity = '0'; setTimeout(() => o.style.display = 'none', 300); }
+function showCartridge(loaded: boolean) {
+  const overlay = document.getElementById('overlay');
+  if (overlay) {
+    // A rapid eject can reverse the fade without leaving a pending hide timer.
+    overlay.style.opacity = loaded ? '0' : '';
+    overlay.style.visibility = loaded ? 'hidden' : '';
+  }
+  for (const control of document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('[data-needs-rom]')) {
+    control.disabled = !loaded;
+  }
 }
 
 async function startEmulator(defaultRom: string, signal: AbortSignal) {
+  const request = ++selection;
   logStatus('▶️ Starting...', 'success');
   try {
     const response = await fetch(defaultRom, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    await nesLoadData(new Uint8Array(await response.arrayBuffer()), defaultRom.slice(defaultRom.lastIndexOf('/') + 1), signal);
+    const name = defaultRom.slice(defaultRom.lastIndexOf('/') + 1);
+    await nesLoadData(new Uint8Array(await response.arrayBuffer()), name, signal, request);
   } catch (err) {
-    if (signal.aborted) return;
+    if (signal.aborted || request !== selection) return;
     logStatus(`Failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
   }
 }
@@ -450,22 +421,56 @@ function handleDrop(e: DragEvent, signal: AbortSignal) {
 }
 
 async function loadFile(file: File, signal: AbortSignal) {
+  const request = ++selection;
   logStatus(`📦 Loading: ${file.name}`, 'info');
   try {
-    await nesLoadData(new Uint8Array(await file.arrayBuffer()), file.name, signal);
+    await nesLoadData(new Uint8Array(await file.arrayBuffer()), file.name, signal, request);
   } catch (err) {
-    if (signal.aborted) return;
+    if (signal.aborted || request !== selection) return;
     logStatus(`❌ ${err instanceof Error ? err.message : String(err)}`, 'error');
   }
 }
 
-function setVolume(v: number) { if (gainNode) gainNode.gain.value = v * v; }
+function setVolume(v: number) { if (gainNode) gainNode.gain.value = muted ? 0 : v * v; }
+
+function initVolume(signal: AbortSignal) {
+  const volume = document.querySelector<HTMLInputElement>('#volume');
+  const level = document.querySelector<HTMLOutputElement>('#volume-level');
+  const mute = document.querySelector<HTMLButtonElement>('#mute');
+  muted = false;
+  if (!volume) return;
+  const update = () => {
+    const percent = volume.value + '%';
+    if (level) level.value = muted ? 'Off' : percent;
+    volume.style.setProperty('--level', percent);
+    if (mute) {
+      mute.setAttribute('aria-pressed', String(muted));
+      mute.title = muted ? 'Unmute audio' : 'Mute audio';
+    }
+    setVolume(volume.valueAsNumber / 100);
+  };
+  mute?.addEventListener('click', event => {
+    muted = !muted;
+    update();
+    if (event.detail && nes.rom) {
+      document.querySelector<HTMLCanvasElement>('canvas[data-game-keys]')?.focus({ preventScroll: true });
+    }
+  }, { signal });
+  volume.addEventListener('input', () => {
+    muted = false;
+    update();
+  }, { signal });
+  update();
+}
+
 function pause() {
   emulationRunning = false;
+  for (const player of players) player.set('gamepad', 0);
   audioCtx?.suspend();
   onPlaybackChange?.(false);
 }
 function resume() {
+  if (!nes.rom) return;
   emulationRunning = true;
   if (audioCtx) {
     audioCtx.resume().then(syncAudioTime);
@@ -512,25 +517,28 @@ export function mountConsole(listener?: PlaybackListener): () => void {
   const keyboardSurface = document.querySelector<HTMLCanvasElement>('canvas[data-game-keys]');
   const heldKeys = new Set<number>();
   function releaseKeys() {
-    for (const key of heldKeys) handleKey(nes.buttonUp, key);
+    for (const key of heldKeys) handleKey(key, false);
     heldKeys.clear();
     fastForward = false;
   }
   document.addEventListener('keydown', e => {
-    if (keyboardSurface && e.target !== keyboardSurface) return;
+    // Allow standby key previews without intercepting Tab navigation or shortcuts.
+    const preview = !nes.rom && e.target === document.body && e.key !== 'Tab' &&
+      !e.altKey && !e.metaKey && !e.ctrlKey && KEYBOARD_MAP_P1[e.keyCode] !== undefined;
+    if (keyboardSurface && e.target !== keyboardSurface && !preview) return;
     if (keyboardSurface && e.key === 'Escape') {
       document.getElementById('show-controls')?.focus();
       return;
     }
-    if (handleKey(nes.buttonDown, e.keyCode)) {
+    if (handleKey(e.keyCode, true)) {
       e.preventDefault();
       heldKeys.add(e.keyCode);
     }
     if (e.key === 'f' || e.key === 'F') fastForward = true;
   }, { signal });
   document.addEventListener('keyup', e => {
-    if (keyboardSurface && e.target !== keyboardSurface) return;
-    if (handleKey(nes.buttonUp, e.keyCode)) e.preventDefault();
+    if (keyboardSurface && e.target !== keyboardSurface && !heldKeys.has(e.keyCode)) return;
+    if (handleKey(e.keyCode, false)) e.preventDefault();
     heldKeys.delete(e.keyCode);
     if (e.key === 'f' || e.key === 'F') fastForward = false;
   }, { signal });
@@ -546,17 +554,11 @@ export function mountConsole(listener?: PlaybackListener): () => void {
   window.addEventListener('gamepadconnected', e => connectGamepad(e.gamepad.index), { signal });
 
   window.addEventListener('gamepaddisconnected', e => {
-    if (gamepadIndices[0] === e.gamepad.index) {
-      gamepadIndices[0] = null;
-      gamepadStates[0].fill(false);
-      axisStates[0] = { up: false, down: false, left: false, right: false };
-      updateGamepadStatus();
-    } else if (gamepadIndices[1] === e.gamepad.index) {
-      gamepadIndices[1] = null;
-      gamepadStates[1].fill(false);
-      axisStates[1] = { up: false, down: false, left: false, right: false };
-      updateGamepadStatus();
-    }
+    const index = gamepadIndices.indexOf(e.gamepad.index);
+    if (index < 0) return;
+    gamepadIndices[index] = null;
+    players[index].set('gamepad', 0);
+    updateGamepadStatus();
   }, { signal });
 
   window.addEventListener('dragover', e => e.preventDefault(), { signal });
@@ -597,8 +599,7 @@ export function mountConsole(listener?: PlaybackListener): () => void {
     canvas.addEventListener('mouseup', e => { if (e.button === 0) nes.zapperFireUp(); }, { signal });
   }
 
-  const volume = document.querySelector<HTMLInputElement>('#volume');
-  volume?.addEventListener('input', () => setVolume(volume.valueAsNumber / 100), { signal });
+  initVolume(signal);
   initAudioToggles(signal);
 
   const saveSlot = document.querySelector<HTMLSelectElement>('#save-slot');
@@ -616,14 +617,32 @@ export function mountConsole(listener?: PlaybackListener): () => void {
 
   document.getElementById('btn-reset')?.addEventListener('click', () => {
     logStatus('🔄 Hard Reset (Power Cycle)', 'info');
-    // Reset audio state
-    batchPos = 0;
-    resetAudioQueue();
-    audioWorkletNode?.port.postMessage({ type: 'reset' });
+    clearAudio();
     // True hard reset: re-initializes CPU RAM, PPU VRAM, palette, all registers
     nes.powerOn();
     if (nes.mmap) nes.mmap.loadROM();
     if (audioCtx) syncAudioTime();
+  }, { signal });
+
+  document.getElementById('eject')?.addEventListener('click', () => {
+    selection++;
+    if (!nes.rom) return;
+    emulationRunning = false;
+    if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+    animationFrame = undefined;
+    clearAudio();
+    void audioCtx?.suspend();
+    releaseKeys();
+    for (const player of players) player.clear();
+    nes.eject();
+    clearQuickSave();
+    canvasCtx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    if (saveSlot) saveSlot.selectedIndex = 0;
+    if (keyboardSurface) keyboardSurface.tabIndex = -1;
+    showCartridge(false);
+    onPlaybackChange?.(false);
+    logStatus('Cartridge ejected.');
+    document.getElementById('btn-load-rom')?.focus({ preventScroll: true });
   }, { signal });
 
   // Load ROM button
@@ -658,10 +677,8 @@ export function mountConsole(listener?: PlaybackListener): () => void {
     audioWorkletNode = null;
     gainNode = null;
     for (const i of [0, 1] as const) {
-      nes.controllers[i === 0 ? 1 : 2].currentState = 0;
+      players[i].clear();
       gamepadIndices[i] = null;
-      gamepadStates[i].fill(false);
-      axisStates[i] = { up: false, down: false, left: false, right: false };
     }
     onPlaybackChange = undefined;
     mounted = undefined;
