@@ -2,6 +2,8 @@
 
 A modernized Nintendo Entertainment System (NES) emulator written in strict TypeScript. This project focuses on **accuracy, maintainability, and clean architecture**, with particular emphasis on correct mapper behavior and long-term extensibility.
 
+![ts-NES in standby with a mountain lookout on the screen and emulator controls on the right](docs/console.png)
+
 ## Features
 
 * ✅ **Static browser build** - TypeScript compiles to ES2022 modules with no runtime dependencies
