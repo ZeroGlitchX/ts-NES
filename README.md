@@ -72,6 +72,12 @@ The monitor shows the button or axis the browser reports. Choose a slot and pres
 
 **Done** returns to the game. The browser remembers assignments by controller profile when storage is available. **Restore defaults** resets the current profile.
 
+## Inside ts-NES
+
+![The NES CPU and picture unit access the cartridge through separate buses. The browser presents frames, plays audio and stores save states.](assets/nes-architecture.svg)
+
+The CPU reads program banks while the picture processing unit fetches tile data. A cartridge mapper can react to both. The [technical reference](docs/TECHNICAL.md#frame-execution-and-timing) follows one frame through the two buses.
+
 ## Project Structure
 
 ```
