@@ -45,6 +45,12 @@ The public TypeScript entry point is `src/index.ts`. JavaScript consumers can im
 
 The build uses whole-program compilation so the CPU flags, register names, bus addresses and addressing modes inline as constants. Class fields use assignment semantics to preserve the original hardware initialization order.
 
+### Standby artwork
+
+Edit the 256 × 240 [PNG master](assets/standby.png) and export [standby.webp](assets/standby.webp) at the same dimensions. You can choose your own compression in an image editor. For a lossless export, `npm run build:art` uses ImageMagick 7 with WebP support. It checks the dimensions and pixels before replacing the WebP.
+
+Run `npm run build` to embed your WebP unchanged in the handheld page. The Play module uses the host page’s artwork.
+
 ## Controls
 
 | Action       | Keyboard           | XBox Gamepad    | PS5 Gamepad |

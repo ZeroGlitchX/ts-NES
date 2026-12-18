@@ -169,7 +169,7 @@ canvas {
     align-items: center;
     justify-content: flex-end;
     gap: 1.4cqw;
-    background: #172d37 url('./assets/standby.png') center/cover no-repeat;
+    background: #172d37 url('./assets/standby.webp') center/cover no-repeat;
     image-rendering: pixelated;
     color: #fff3dc;
     transition: opacity .18s, visibility .18s;

@@ -11,7 +11,7 @@ async function bundle(entry: string, define?: Record<string, string>): Promise<s
     write: false,
     format: 'esm',
     target: 'es2022',
-    loader: { '.woff2': 'dataurl', '.png': 'dataurl' },
+    loader: { '.woff2': 'dataurl', '.webp': 'dataurl' },
   });
   return result.outputFiles[0].text.trim();
 }

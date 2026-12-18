@@ -14,6 +14,8 @@ test('the standalone page embeds each browser asset and opens with a local ROM p
   const urls = Array.from(css.matchAll(/url\(\s*["']?([^)"']+)/gi), match => match[1]);
   assert.ok(urls.length > 0);
   for (const url of urls) assert.match(url, /^data:/);
+  const webp = await readFile(new URL('../../assets/standby.webp', import.meta.url), 'base64');
+  assert.ok(urls.includes('data:image/webp;base64,' + webp));
   assert.match(html, /data:text\/javascript;base64,/);
   assert.doesNotMatch(html, /<[^>]*\sdata-default-rom=/);
 });

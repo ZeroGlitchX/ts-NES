@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:art": "node scripts/build-art.mjs",
     "build": "npm run build:modules && node dist/scripts/build-app.js && node dist/scripts/build-app.js --play",
     "build:play": "npm run typecheck && esbuild scripts/build-app.ts --platform=node --format=esm --outfile=node_modules/.cache/ts-nes/build-app.mjs && node node_modules/.cache/ts-nes/build-app.mjs --play",
     "build:modules": "tsc -p tsconfig.json",
